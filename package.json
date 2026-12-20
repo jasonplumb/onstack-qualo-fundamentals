@@ -1,0 +1,54 @@
+{
+  "name": "@onstack/qualo-fundamentals",
+  "version": "1.0.0",
+  "description": "Turns public company filings (SEC XBRL, Companies House iXBRL) into one metric schema.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "qualo-fundamentals": "./dist/src/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jasonplumb/onstack-qualo-fundamentals.git"
+  },
+  "homepage": "https://github.com/jasonplumb/onstack-qualo-fundamentals#readme",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "prepare": "npm run build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "cli": "npm run build && node dist/src/cli.js"
+  },
+  "keywords": [
+    "fundamentals",
+    "sec",
+    "xbrl",
+    "companies-house",
+    "ixbrl",
+    "filings",
+    "qualo",
+    "onstack"
+  ],
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3"
+  }
+}
