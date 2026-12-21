@@ -1,6 +1,6 @@
 /** Shared metric schema for every market adapter. */
 
-export type Market = "US" | "UK";
+export type Market = "US" | "UK" | "NO";
 
 export const METRICS = ["revenue", "net_income", "assets", "equity"] as const;
 export type MetricName = (typeof METRICS)[number];
@@ -57,7 +57,7 @@ export class MissingEnvError extends Error {
 
 export class UnknownCompanyError extends Error {
   readonly code = "UNKNOWN_COMPANY";
-  constructor(market: Market, id: string) {
+  constructor(market: string, id: string) {
     super(`No ${market} company mapping found for "${id}".`);
     this.name = "UnknownCompanyError";
   }
@@ -87,4 +87,52 @@ export function pickFetch(
   options: FundamentalsOptions | undefined,
 ): typeof fetch {
   return options?.fetch ?? fetch;
+}
+
+/** Markets that have a prices and dividends adapter. */
+export const PRICE_MARKETS = ["TW"] as const;
+export type PriceMarket = (typeof PRICE_MARKETS)[number];
+
+/** One end-of-day quote. `volume` is in shares, `turnover` in `currency`. */
+export interface PriceQuote {
+  market: PriceMarket;
+  ticker_or_number: string;
+  name: string;
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  turnover: number;
+  currency: string;
+  source: string;
+}
+
+/** One cash or stock dividend distribution for a fiscal period. */
+export interface Dividend {
+  market: PriceMarket;
+  ticker_or_number: string;
+  name: string;
+  fiscal_year: number;
+  /** Period label as filed, for example "年度" (annual) or "第3季" (Q3). */
+  period_label: string;
+  period_start: string | null;
+  period_end: string | null;
+  /** Cash dividend per share in `currency`. */
+  cash_dividend_per_share: number;
+  /** Stock dividend in shares per share (0 when none). */
+  stock_dividend_per_share: number;
+  cash_dividend_total: number | null;
+  currency: string;
+  source: string;
+}
+
+/** One daily reference exchange rate: 1 unit of `base` = `rate` units of `quote`. */
+export interface FxRate {
+  base: string;
+  quote: string;
+  date: string;
+  rate: number;
+  source: string;
 }

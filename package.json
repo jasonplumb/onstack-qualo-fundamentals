@@ -1,7 +1,7 @@
 {
   "name": "@onstack/qualo-fundamentals",
-  "version": "1.0.0",
-  "description": "Turns public company filings (SEC XBRL, Companies House iXBRL) into one metric schema.",
+  "version": "1.1.0",
+  "description": "Turns public company filings and official open data (SEC XBRL, Companies House iXBRL, Brreg annual accounts, TWSE prices and dividends, ECB FX) into one schema.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/src/index.js",
@@ -43,6 +43,12 @@
     "xbrl",
     "companies-house",
     "ixbrl",
+    "brreg",
+    "twse",
+    "ecb",
+    "prices",
+    "dividends",
+    "fx",
     "filings",
     "qualo",
     "onstack"

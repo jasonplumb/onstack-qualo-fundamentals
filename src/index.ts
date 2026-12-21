@@ -1,3 +1,5 @@
+import { fetchNoFundamentals } from "./markets/no/fetcher.js";
+import { NO_METRIC_FIELDS } from "./markets/no/metricMap.js";
 import { fetchUkFundamentals } from "./markets/uk/fetcher.js";
 import { UK_METRIC_TAGS } from "./markets/uk/metricMap.js";
 import { fetchUsFundamentals } from "./markets/us/fetcher.js";
@@ -10,9 +12,17 @@ import type {
 } from "./types.js";
 
 export * from "./types.js";
+export { NO_COMPANIES } from "./markets/no/companies.js";
+export { NO_METRIC_FIELDS } from "./markets/no/metricMap.js";
 export { UK_COMPANIES } from "./markets/uk/companies.js";
 export { UK_METRIC_TAGS } from "./markets/uk/metricMap.js";
 export { US_METRIC_TAGS } from "./markets/us/metricMap.js";
+export {
+  extractNoFundamentals,
+  resolveNoCompany,
+  type NoAccountRecord,
+  type NoEntity,
+} from "./markets/no/fetcher.js";
 export {
   extractUkFundamentals,
   resolveUkCompany,
@@ -25,6 +35,20 @@ export {
   resolveCik,
   type CompanyFacts,
 } from "./markets/us/fetcher.js";
+export {
+  extractTwseDividends,
+  extractTwseQuote,
+  getDividends,
+  getPrice,
+  parseTwseDate,
+  parseTwseQuote,
+  TWSE_DIVIDEND_SOURCE,
+  TWSE_DIVIDEND_URL,
+  TWSE_PRICE_SOURCE,
+  TWSE_PRICE_URL,
+  type TwseRow,
+} from "./prices/twse.js";
+export { ECB_FX_SOURCE, getFxRate, parseEcbCsv, type EcbObservation } from "./fx/ecb.js";
 
 /**
  * A market adapter is a folder with a fetcher and a metric map.
@@ -38,6 +62,7 @@ export interface MarketAdapter {
 export const MARKETS: Record<Market, MarketAdapter> = {
   US: { fetch: fetchUsFundamentals, metricTags: US_METRIC_TAGS },
   UK: { fetch: fetchUkFundamentals, metricTags: UK_METRIC_TAGS },
+  NO: { fetch: fetchNoFundamentals, metricTags: NO_METRIC_FIELDS },
 };
 
 /** True when the market has an adapter. */
@@ -48,10 +73,12 @@ export function isSupportedMarket(market: string): market is Market {
 /**
  * Return the unified annual fundamentals for a company.
  *
- * @param market "US" or "UK"
+ * @param market "US", "UK" or "NO"
  * @param id US ticker or CIK (for example "AAPL" or "0000320193");
  *           UK ticker (for example "TSCO") or Companies House number
- *           (for example "00445790").
+ *           (for example "00445790");
+ *           Norwegian ticker (for example "EQNR") or organisation number
+ *           (for example "923609016").
  */
 export async function getFundamentals(
   market: string,
@@ -67,3 +94,4 @@ export async function getFundamentals(
   }
   return MARKETS[key].fetch(id.trim(), options);
 }
+
