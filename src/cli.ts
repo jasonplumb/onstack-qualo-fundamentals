@@ -1,33 +1,127 @@
 #!/usr/bin/env node
-import { getFundamentals, isSupportedMarket, METRICS } from "./index.js";
+import {
+  getDividends,
+  getFxRate,
+  getFundamentals,
+  getPrice,
+  isSupportedMarket,
+  METRICS,
+} from "./index.js";
 
 function usage(): void {
   console.error(
     [
-      "Usage: qualo-fundamentals <market> <ticker-or-number> [--json]",
+      "Usage:",
+      "  qualo-fundamentals <market> <ticker-or-number> [--json]",
+      "  qualo-fundamentals price TW <code> [--json]",
+      "  qualo-fundamentals dividends TW <code> [--json]",
+      "  qualo-fundamentals fx <base> <quote> [--json]",
       "",
       "Examples:",
       "  qualo-fundamentals US AAPL",
       "  qualo-fundamentals US 0000320193 --json",
       "  qualo-fundamentals UK TSCO",
       "  qualo-fundamentals UK 00445790",
+      "  qualo-fundamentals NO EQNR",
+      "  qualo-fundamentals NO 923609016",
+      "  qualo-fundamentals price TW 2330",
+      "  qualo-fundamentals dividends TW 2330",
+      "  qualo-fundamentals fx EUR USD",
       "",
       "Environment:",
       "  SEC_USER_AGENT           Required for US. Must carry a contact email.",
       "  COMPANIES_HOUSE_API_KEY  Required for UK. Free key from Companies House.",
+      "  (NO, TW and FX need no key.)",
     ].join("\n"),
   );
+}
+
+function exitWithError(error: unknown): never {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`Error: ${message}`);
+  process.exit(1);
 }
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const json = args.includes("--json");
   const rest = args.filter((arg) => arg !== "--json");
-  if (rest.length !== 2 || rest.some((arg) => arg === "-h" || arg === "--help")) {
+  if (rest.some((arg) => arg === "-h" || arg === "--help") || rest.length === 0) {
     usage();
-    process.exit(rest.length === 2 ? 0 : 2);
+    process.exit(rest.length === 0 ? 2 : 0);
   }
 
+  const command = rest[0].toLowerCase();
+
+  if (command === "price" || command === "dividends") {
+    if (rest.length !== 3) {
+      usage();
+      process.exit(2);
+    }
+    const [, market, id] = rest;
+    try {
+      if (command === "price") {
+        const quote = await getPrice(market, id);
+        if (json) {
+          console.log(JSON.stringify(quote, null, 2));
+          return;
+        }
+        console.log(`${quote.name} (${quote.ticker_or_number}) — ${quote.date}`);
+        console.log(
+          `open ${quote.open} high ${quote.high} low ${quote.low} close ${quote.close} ${quote.currency}`,
+        );
+        console.log(
+          `volume ${quote.volume.toLocaleString("en-US")} turnover ${quote.turnover.toLocaleString("en-US")} — ${quote.source}`,
+        );
+        return;
+      }
+      const rows = await getDividends(market, id);
+      if (json) {
+        console.log(JSON.stringify(rows, null, 2));
+        return;
+      }
+      if (rows.length === 0) {
+        console.log(`No dividends returned for ${market} ${id}.`);
+        return;
+      }
+      console.log(`${rows[0].name} (${rows[0].ticker_or_number}) — ${rows[0].source}`);
+      console.log("");
+      for (const row of rows) {
+        const range = `${row.period_start ?? "?"}..${row.period_end ?? "?"}`;
+        console.log(
+          `${row.fiscal_year}  ${row.period_label.padEnd(6)} ${range.padEnd(24)} cash/share ${row.cash_dividend_per_share}  stock/share ${row.stock_dividend_per_share}  ${row.currency}`,
+        );
+      }
+      return;
+    } catch (error) {
+      exitWithError(error);
+    }
+  }
+
+  if (command === "fx") {
+    if (rest.length !== 3) {
+      usage();
+      process.exit(2);
+    }
+    try {
+      const rate = await getFxRate(rest[1], rest[2]);
+      if (json) {
+        console.log(JSON.stringify(rate, null, 2));
+        return;
+      }
+      console.log(
+        `1 ${rate.base} = ${rate.rate} ${rate.quote} (${rate.date}) — ${rate.source}`,
+      );
+      return;
+    } catch (error) {
+      exitWithError(error);
+    }
+  }
+
+  if (rest.length !== 2) {
+    usage();
+    process.exit(2);
+  }
   const [market, id] = rest;
   if (!isSupportedMarket(market)) {
     console.error(`Unsupported market "${market}".`);
@@ -48,11 +142,6 @@ async function main(): Promise<void> {
     const first = rows[0];
     console.log(`${first.name} (${first.ticker_or_number}) — ${market} — ${first.source}`);
     console.log("");
-    console.log(
-      ["metric", "fiscal_year", "period_end", "value", "currency"]
-        .map((heading) => heading.padEnd(heading === "metric" ? 12 : 12))
-        .join(" "),
-    );
     for (const metric of METRICS) {
       const metricRows = rows
         .filter((row) => row.metric === metric)
@@ -61,7 +150,7 @@ async function main(): Promise<void> {
         console.log(
           [
             row.metric.padEnd(12),
-            String(row.fiscal_year).padEnd(12),
+            String(row.fiscal_year).padEnd(6),
             row.period_end.padEnd(12),
             row.value.toLocaleString("en-US").padEnd(20),
             row.currency,
@@ -70,9 +159,7 @@ async function main(): Promise<void> {
       }
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`Error: ${message}`);
-    process.exit(1);
+    exitWithError(error);
   }
 }
 
