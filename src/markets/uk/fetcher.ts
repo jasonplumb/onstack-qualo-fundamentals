@@ -8,12 +8,17 @@ import {
   pickFetch,
   type Fundamental,
   type FundamentalsOptions,
-  type MetricName,
 } from "../../types.js";
+import {
+  extractEsefFundamentals,
+  fetchEsefFilings,
+  mergeFundamentals,
+} from "../../esef/filings.js";
 import { UK_COMPANIES } from "./companies.js";
 import {
   parseIxbrl,
   isAnnualContext,
+  type GroupBasis,
   type IxbrlContext,
   type IxbrlFact,
   type ParsedIxbrl,
@@ -24,7 +29,8 @@ const CH_API = "https://api.company-information.service.gov.uk";
 const CH_DOC_API = "https://document-api.company-information.service.gov.uk";
 const SOURCE = "Companies House iXBRL accounts";
 const chLimiter = new RateLimiter(200);
-const MAX_FILINGS = 3;
+const MAX_FILINGS = 12;
+const MAX_DOCUMENTS = 3;
 const MAX_YEARS = 10;
 
 /** Company numbers that are ARD changes, not accounts. */
@@ -35,6 +41,7 @@ interface FilingItem {
   date?: string;
   type?: string;
   category?: string;
+  paper_filed?: boolean;
   links?: { document_metadata?: string };
 }
 
@@ -62,14 +69,20 @@ export function resolveUkCompany(id: string): {
   number: string;
   ticker: string | null;
   fallbackName: string | null;
+  lei: string | null;
 } {
   const raw = id.trim();
   if (/^[A-Z]{0,2}\d{6,8}$/i.test(raw)) {
-    return { number: raw.toUpperCase(), ticker: null, fallbackName: null };
+    return { number: raw.toUpperCase(), ticker: null, fallbackName: null, lei: null };
   }
   const hit = UK_COMPANIES[raw.toUpperCase()];
   if (!hit) throw new UnknownCompanyError("UK", id);
-  return { number: hit.number, ticker: raw.toUpperCase(), fallbackName: hit.name };
+  return {
+    number: hit.number,
+    ticker: raw.toUpperCase(),
+    fallbackName: hit.name,
+    lei: hit.lei ?? null,
+  };
 }
 
 async function chJson<T>(
@@ -147,9 +160,25 @@ export interface UkDocument {
   parsed: UkParsed;
 }
 
+function basisRank(basis: GroupBasis): number {
+  if (basis === "consolidated") return 2;
+  if (basis === "company") return 1;
+  return 0;
+}
+
 /**
  * Turn parsed iXBRL filings into annual rows for the four metrics.
  * Pure function so tests can cover tag maps and period selection offline.
+ *
+ * Rules:
+ * - Group consolidated facts (the FRC `Consolidated` member on the
+ *   group/company dimension) win over parent-only (undimensioned) facts.
+ * - Segment and other dimensional facts are dropped.
+ * - Only annual periods (330-400 days, covers 52 and 53 week years) are kept
+ *   for flow metrics. Balance metrics take the instant date.
+ * - Currency comes from the iXBRL unit (normally GBP, EUR for some groups).
+ * - For the same basis and period, the latest filed document wins, then the
+ *   higher-priority tag.
  */
 export function extractUkFundamentals(
   documents: UkDocument[],
@@ -167,6 +196,7 @@ export function extractUkFundamentals(
       string,
       {
         tagIndex: number;
+        basis: number;
         value: number;
         currency: string;
         periodStart: string | null;
@@ -181,7 +211,9 @@ export function extractUkFundamentals(
         const tagIndex = tags.indexOf(fact.localName);
         if (tagIndex < 0) continue;
         const context = fact.parsedContext;
-        if (!context || context.dimensional) continue;
+        if (!context) continue;
+        const basis = basisRank(context.groupBasis);
+        if (basis === 0) continue;
         let periodStart: string | null;
         let periodEnd: string | null;
         if (UK_FLOW_METRICS.has(metric)) {
@@ -198,6 +230,7 @@ export function extractUkFundamentals(
         const key = `${periodStart ?? ""}|${periodEnd}`;
         const next = {
           tagIndex,
+          basis,
           value: fact.value,
           currency,
           periodStart,
@@ -210,6 +243,11 @@ export function extractUkFundamentals(
           byPeriod.set(key, next);
           continue;
         }
+        if (next.basis > current.basis) {
+          byPeriod.set(key, next);
+          continue;
+        }
+        if (next.basis < current.basis) continue;
         const nextFiled = next.filedDate ?? "";
         const currentFiled = current.filedDate ?? "";
         if (nextFiled > currentFiled) {
@@ -249,12 +287,18 @@ export function extractUkFundamentals(
   return rows;
 }
 
+function needsEsefFallback(rows: Fundamental[]): boolean {
+  const hasRevenue = rows.some((row) => row.metric === "revenue");
+  const hasNetIncome = rows.some((row) => row.metric === "net_income");
+  return !hasRevenue || !hasNetIncome;
+}
+
 export async function fetchUkFundamentals(
   id: string,
   options?: FundamentalsOptions,
 ): Promise<Fundamental[]> {
   const apiKey = requireApiKey();
-  const { number, ticker, fallbackName } = resolveUkCompany(id);
+  const { number, ticker, fallbackName, lei } = resolveUkCompany(id);
 
   const profile = await chJson<{ company_name?: string }>(
     `${CH_API}/company/${encodeURIComponent(number)}`,
@@ -282,6 +326,9 @@ export async function fetchUkFundamentals(
 
   const documents: UkDocument[] = [];
   for (const filing of filings) {
+    if (documents.length >= MAX_DOCUMENTS) break;
+    // Paper filings are PDF only, so they have no iXBRL to read.
+    if (filing.paper_filed === true) continue;
     try {
       const html = await fetchDocumentText(
         filing.links!.document_metadata as string,
@@ -310,9 +357,29 @@ export async function fetchUkFundamentals(
     }
   }
 
-  return extractUkFundamentals(documents, {
+  const chRows = extractUkFundamentals(documents, {
     companyNumber: number,
     tickerOrNumber: ticker ?? number,
     name,
   });
+
+  // Some UK groups (Tesco, Unilever) file PDF-only group accounts at
+  // Companies House. Their tagged annual report is filed to the FCA NSM and
+  // indexed by filings.xbrl.org. Use it only to fill what iXBRL did not give.
+  if (lei && needsEsefFallback(chRows)) {
+    try {
+      const esefFilings = await fetchEsefFilings(lei, options, 2);
+      const esefRows = extractEsefFundamentals(esefFilings, {
+        companyId: number,
+        tickerOrNumber: ticker ?? number,
+        name,
+        market: "UK",
+      });
+      return mergeFundamentals(chRows, esefRows);
+    } catch (error) {
+      if (chRows.length === 0) throw error;
+    }
+  }
+
+  return chRows;
 }

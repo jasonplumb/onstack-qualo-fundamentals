@@ -1,6 +1,6 @@
 /** Shared metric schema for every market adapter. */
 
-export type Market = "US" | "UK" | "NO";
+export type Market = "US" | "UK" | "NO" | "EU" | "CA";
 
 export const METRICS = ["revenue", "net_income", "assets", "equity"] as const;
 export type MetricName = (typeof METRICS)[number];
