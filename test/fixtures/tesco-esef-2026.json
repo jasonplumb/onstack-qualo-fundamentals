@@ -1,0 +1,229 @@
+{
+ "documentInfo": {
+  "documentType": "ESEF",
+  "fxoId": "2138002P5RNKC5W2JZ46-2026-02-28-ESEF-GB-0",
+  "source": "saved sample from filings.xbrl.org"
+ },
+ "facts": {
+  "fact-1": {
+   "value": "73712000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:Revenue",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2025-02-23T00:00:00/2026-03-01T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-2": {
+   "value": "69916000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:Revenue",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2024-02-25T00:00:00/2025-02-23T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-3": {
+   "value": "1787000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2025-02-23T00:00:00/2026-03-01T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-4": {
+   "value": "1630000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2024-02-25T00:00:00/2025-02-23T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-5": {
+   "value": "1787000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLossAttributableToOwnersOfParent",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2025-02-23T00:00:00/2026-03-01T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-6": {
+   "value": "1626000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLossAttributableToOwnersOfParent",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2024-02-25T00:00:00/2025-02-23T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-7": {
+   "value": "1787000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2025-02-23T00:00:00/2026-03-01T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-8": {
+   "value": "1630000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2024-02-25T00:00:00/2025-02-23T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-9": {
+   "value": "1787000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2025-02-23T00:00:00/2026-03-01T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-10": {
+   "value": "1630000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2024-02-25T00:00:00/2025-02-23T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-11": {
+   "value": "11457000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:NetAssetsLiabilities",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2026-03-01T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-12": {
+   "value": "11662000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:NetAssetsLiabilities",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2025-02-23T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-13": {
+   "value": "11463000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:EquityAttributableToOwnersOfParent",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2026-03-01T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-14": {
+   "value": "11666000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:EquityAttributableToOwnersOfParent",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2025-02-23T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-15": {
+   "value": "11457000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:Equity",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2026-03-01T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-16": {
+   "value": "11662000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:Equity",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2025-02-23T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-17": {
+   "value": "11662000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:Equity",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2025-02-23T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-18": {
+   "value": "1787000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2025-02-23T00:00:00/2026-03-01T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-19": {
+   "value": "11457000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:Equity",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2026-03-01T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-20": {
+   "value": "11665000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:Equity",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2024-02-25T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-21": {
+   "value": "1630000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2024-02-25T00:00:00/2025-02-23T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  },
+  "fact-22": {
+   "value": "11662000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:Equity",
+    "entity": "scheme:2138002P5RNKC5W2JZ46",
+    "period": "2025-02-23T00:00:00",
+    "unit": "iso4217:GBP"
+   }
+  }
+ }
+}
