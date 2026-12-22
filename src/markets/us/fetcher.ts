@@ -11,6 +11,7 @@ import {
   type Market,
   type MetricName,
 } from "../../types.js";
+import { ESEF_METRIC_TAGS } from "../../esef/metricMap.js";
 import { US_FLOW_METRICS, US_METRIC_TAGS } from "./metricMap.js";
 
 const SEC_BASE = "https://data.sec.gov";
@@ -180,6 +181,7 @@ function pickCurrency(units: Record<string, SecFact[]>): string | null {
 interface Candidate {
   tagIndex: number;
   entry: SecFact;
+  currency: string;
 }
 
 /**
@@ -192,25 +194,41 @@ export function extractUsFundamentals(
     companyId: string;
     tickerOrNumber: string;
     name?: string | null;
+    /** Defaults to US. Canadian 40-F filers use CA. */
+    market?: Market;
+    /** Optional source label override for another filing regime. */
+    source?: string;
   },
 ): Fundamental[] {
   const rows: Fundamental[] = [];
   const usGaap = facts.facts?.["us-gaap"] ?? {};
+  const ifrs = facts.facts?.["ifrs-full"] ?? {};
   const name = facts.entityName?.trim() || meta.name || meta.tickerOrNumber;
+  const market = meta.market ?? "US";
+  const source = meta.source ?? SOURCE;
 
   for (const metric of METRICS) {
-    const tags = US_METRIC_TAGS[metric];
+    const candidates = [
+      ...US_METRIC_TAGS[metric].map((tag) => ({
+        tag,
+        namespace: usGaap,
+      })),
+      ...ESEF_METRIC_TAGS[metric].map((tag) => ({
+        tag,
+        namespace: ifrs,
+      })),
+    ];
     const byPeriod = new Map<string, Candidate>();
 
-    tags.forEach((tag, tagIndex) => {
-      const concept = usGaap[tag];
+    candidates.forEach(({ tag, namespace }, tagIndex) => {
+      const concept = namespace[tag];
       if (!concept?.units) return;
       const currency = pickCurrency(concept.units);
       if (!currency) return;
       for (const entry of concept.units[currency] ?? []) {
         if (!isAnnualPeriod(metric, entry) || !entry.end) continue;
         const key = `${entry.start ?? ""}|${entry.end}`;
-        const next: Candidate = { tagIndex, entry };
+        const next: Candidate = { tagIndex, entry, currency };
         const current = byPeriod.get(key);
         if (!current) {
           byPeriod.set(key, next);
@@ -228,10 +246,7 @@ export function extractUsFundamentals(
 
     const picked: { entry: SecFact; currency: string }[] = [];
     for (const candidate of byPeriod.values()) {
-      const entry = candidate.entry;
-      const tag = US_METRIC_TAGS[metric][candidate.tagIndex];
-      const currency = pickCurrency(usGaap[tag]?.units ?? {}) ?? "USD";
-      picked.push({ entry, currency });
+      picked.push({ entry: candidate.entry, currency: candidate.currency });
     }
     picked.sort((a, b) => (a.entry.end ?? "").localeCompare(b.entry.end ?? ""));
     const keep = picked.slice(-MAX_YEARS);
@@ -240,7 +255,7 @@ export function extractUsFundamentals(
       const end = entry.end as string;
       rows.push({
         company_id: meta.companyId,
-        market: "US" satisfies Market,
+        market,
         name,
         ticker_or_number: meta.tickerOrNumber,
         metric,
@@ -252,7 +267,7 @@ export function extractUsFundamentals(
         value: entry.val as number,
         unit: currency,
         currency,
-        source: SOURCE,
+        source,
         filed_date: entry.filed ?? null,
         accession: entry.accn ?? null,
       });
@@ -262,17 +277,25 @@ export function extractUsFundamentals(
   return rows;
 }
 
-export async function fetchUsFundamentals(
-  id: string,
+export async function fetchCompanyFactsByCik(
+  cik: string,
   options?: FundamentalsOptions,
-): Promise<Fundamental[]> {
+): Promise<CompanyFacts> {
   const userAgent = requireUserAgent();
-  const { cik, ticker, title } = await resolveCik(id, options);
   const url = `${SEC_BASE}/api/xbrl/companyfacts/CIK${cik}.json`;
   const facts = await secFetchJson<CompanyFacts>(url, userAgent, options);
   if (!facts || typeof facts !== "object" || !facts.facts) {
     throw new UpstreamError(`SEC returned no companyfacts for CIK${cik}`);
   }
+  return facts;
+}
+
+export async function fetchUsFundamentals(
+  id: string,
+  options?: FundamentalsOptions,
+): Promise<Fundamental[]> {
+  const { cik, ticker, title } = await resolveCik(id, options);
+  const facts = await fetchCompanyFactsByCik(cik, options);
   return extractUsFundamentals(facts, {
     companyId: `CIK${cik}`,
     tickerOrNumber: ticker ?? cik,
