@@ -1,3 +1,5 @@
+import { fetchCaFundamentals } from "./markets/ca/fetcher.js";
+import { fetchEuFundamentals } from "./markets/eu/fetcher.js";
 import { fetchNoFundamentals } from "./markets/no/fetcher.js";
 import { NO_METRIC_FIELDS } from "./markets/no/metricMap.js";
 import { fetchUkFundamentals } from "./markets/uk/fetcher.js";
@@ -17,6 +19,23 @@ export { NO_METRIC_FIELDS } from "./markets/no/metricMap.js";
 export { UK_COMPANIES } from "./markets/uk/companies.js";
 export { UK_METRIC_TAGS } from "./markets/uk/metricMap.js";
 export { US_METRIC_TAGS } from "./markets/us/metricMap.js";
+import { ESEF_METRIC_TAGS as EU_METRIC_TAGS_IMPORT } from "./esef/metricMap.js";
+export { EU_COMPANIES } from "./markets/eu/companies.js";
+export { EU_METRIC_TAGS, resolveEuCompany } from "./markets/eu/fetcher.js";
+export { CA_COMPANIES } from "./markets/ca/companies.js";
+export { resolveCaCompany } from "./markets/ca/fetcher.js";
+export { ESEF_METRIC_TAGS } from "./esef/metricMap.js";
+export {
+  ESEF_BASE,
+  ESEF_SOURCE,
+  extractEsefFundamentals,
+  fetchEsefFilings,
+  mergeFundamentals,
+  parseEsefPeriod,
+  type EsefDocument,
+  type EsefFact,
+  type EsefFiling,
+} from "./esef/filings.js";
 export {
   extractNoFundamentals,
   resolveNoCompany,
@@ -32,6 +51,7 @@ export {
 export { parseIxbrl, isAnnualContext } from "./markets/uk/ixbrl.js";
 export {
   extractUsFundamentals,
+  fetchCompanyFactsByCik,
   resolveCik,
   type CompanyFacts,
 } from "./markets/us/fetcher.js";
@@ -63,6 +83,8 @@ export const MARKETS: Record<Market, MarketAdapter> = {
   US: { fetch: fetchUsFundamentals, metricTags: US_METRIC_TAGS },
   UK: { fetch: fetchUkFundamentals, metricTags: UK_METRIC_TAGS },
   NO: { fetch: fetchNoFundamentals, metricTags: NO_METRIC_FIELDS },
+  EU: { fetch: fetchEuFundamentals, metricTags: EU_METRIC_TAGS_IMPORT },
+  CA: { fetch: fetchCaFundamentals, metricTags: US_METRIC_TAGS },
 };
 
 /** True when the market has an adapter. */
@@ -73,12 +95,14 @@ export function isSupportedMarket(market: string): market is Market {
 /**
  * Return the unified annual fundamentals for a company.
  *
- * @param market "US", "UK" or "NO"
+ * @param market "US", "UK", "NO", "EU" or "CA"
  * @param id US ticker or CIK (for example "AAPL" or "0000320193");
  *           UK ticker (for example "TSCO") or Companies House number
  *           (for example "00445790");
  *           Norwegian ticker (for example "EQNR") or organisation number
- *           (for example "923609016").
+ *           (for example "923609016");
+ *           EU ticker (for example "ASML") or 20-character LEI;
+ *           Canadian ticker (for example "RY") or SEC CIK.
  */
 export async function getFundamentals(
   market: string,
@@ -94,4 +118,3 @@ export async function getFundamentals(
   }
   return MARKETS[key].fetch(id.trim(), options);
 }
-
