@@ -6,12 +6,31 @@
  * software vendors with different prefixes, quoting and whitespace.
  */
 
+export interface IxbrlDimension {
+  /** Dimension (axis) QName as written in the filing. */
+  axis: string;
+  /** Member QName, or null for a typed member. */
+  member: string | null;
+}
+
+/**
+ * Which basis a context describes.
+ *
+ * `consolidated` is the group figure (the FRC `Consolidated` member on the
+ * group/company dimension). `company` is the parent-only figure (no
+ * dimensions, which is the FRC default, or an explicit Company member).
+ * `other` is a segment, class of share, maturity or any other breakdown.
+ */
+export type GroupBasis = "consolidated" | "company" | "other";
+
 export interface IxbrlContext {
   id: string;
   start: string | null;
   end: string | null;
   instant: string | null;
   dimensional: boolean;
+  dimensions: IxbrlDimension[];
+  groupBasis: GroupBasis;
 }
 
 export interface IxbrlFact {
@@ -63,6 +82,58 @@ function normalizeDate(value: string | undefined): string | null {
   return match ? match[1] : null;
 }
 
+function localName(qname: string): string {
+  const trimmed = qname.trim();
+  const index = trimmed.lastIndexOf(":");
+  return index >= 0 ? trimmed.slice(index + 1) : trimmed;
+}
+
+function parseDimensions(body: string): IxbrlDimension[] {
+  const dimensions: IxbrlDimension[] = [];
+  const explicit =
+    /<(?:[A-Za-z0-9]+:)?explicitMember\b([^>]*)>([\s\S]*?)<\/(?:[A-Za-z0-9]+:)?explicitMember>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = explicit.exec(body))) {
+    const attrs = parseAttributes(match[1]);
+    const axis = attrs.dimension;
+    if (!axis) continue;
+    const member = decodeEntities(match[2]).trim() || null;
+    dimensions.push({ axis, member });
+  }
+  const typed =
+    /<(?:[A-Za-z0-9]+:)?typedMember\b([^>]*)>([\s\S]*?)<\/(?:[A-Za-z0-9]+:)?typedMember>/gi;
+  while ((match = typed.exec(body))) {
+    const attrs = parseAttributes(match[1]);
+    if (attrs.dimension) {
+      dimensions.push({ axis: attrs.dimension, member: null });
+    }
+  }
+  return dimensions;
+}
+
+function classifyGroupBasis(dimensions: IxbrlDimension[]): GroupBasis {
+  if (dimensions.length === 0) return "company";
+  const allGroupAxis = dimensions.every((dim) =>
+    /group|consolidat/i.test(localName(dim.axis)),
+  );
+  if (!allGroupAxis) return "other";
+  if (
+    dimensions.some(
+      (dim) => dim.member !== null && /consolidat/i.test(localName(dim.member)),
+    )
+  ) {
+    return "consolidated";
+  }
+  if (
+    dimensions.every(
+      (dim) => dim.member !== null && /company/i.test(localName(dim.member)),
+    )
+  ) {
+    return "company";
+  }
+  return "other";
+}
+
 function parseContexts(html: string): Map<string, IxbrlContext> {
   const contexts = new Map<string, IxbrlContext>();
   const re =
@@ -88,13 +159,15 @@ function parseContexts(html: string): Map<string, IxbrlContext> {
         body,
       )?.[1],
     );
-    const dimensional = /explicitMember|typedMember/i.test(body);
+    const dimensions = parseDimensions(body);
     contexts.set(id, {
       id,
       start,
       end,
       instant,
-      dimensional,
+      dimensional: dimensions.length > 0,
+      dimensions,
+      groupBasis: classifyGroupBasis(dimensions),
     });
   }
   return contexts;

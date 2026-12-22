@@ -6,7 +6,8 @@ import type { MetricName } from "../../types.js";
  * FRC (FRS 102/105) and IFRS filings both appear under Companies House, and
  * older filings use the UK GAAP 2009 names. Matching is on the local name
  * (the part after the namespace prefix) so `uk-core:TurnoverRevenue`,
- * `core:TurnoverRevenue` and `frc:TurnoverRevenue` all map to turnover.
+ * `core:TurnoverRevenue`, `frc:TurnoverRevenue` and `ifrs-full:Revenue` all
+ * match. `RevenueFromContractsWithCustomers` is the IFRS 15 name.
  */
 export const UK_METRIC_TAGS: Record<MetricName, readonly string[]> = {
   revenue: [
@@ -16,12 +17,12 @@ export const UK_METRIC_TAGS: Record<MetricName, readonly string[]> = {
     "RevenueFromContractsWithCustomers",
   ],
   net_income: [
+    "ProfitLoss",
     "ProfitLossForFinancialYear",
     "ProfitLossForPeriod",
-    "ProfitLoss",
+    "ProfitLossAttributableToOwnersOfParent",
     "ProfitLossAfterTax",
     "ProfitLossOnOrdinaryActivitiesAfterTax",
-    "ProfitLossAttributableToOwnersOfParent",
   ],
   assets: ["TotalAssets", "Assets"],
   equity: [
