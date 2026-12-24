@@ -1,5 +1,11 @@
+import { fetchBrFundamentals } from "./markets/br/fetcher.js";
+import { BR_METRIC_ACCOUNTS } from "./markets/br/metricMap.js";
 import { fetchCaFundamentals } from "./markets/ca/fetcher.js";
 import { fetchEuFundamentals } from "./markets/eu/fetcher.js";
+import { fetchJpFundamentals } from "./markets/jp/fetcher.js";
+import { JP_METRIC_TAGS } from "./markets/jp/metricMap.js";
+import { fetchNlFundamentals } from "./markets/nl/fetcher.js";
+import { NL_METRIC_FIELDS } from "./markets/nl/fetcher.js";
 import { fetchNoFundamentals } from "./markets/no/fetcher.js";
 import { NO_METRIC_FIELDS } from "./markets/no/metricMap.js";
 import { fetchUkFundamentals } from "./markets/uk/fetcher.js";
@@ -18,13 +24,79 @@ export { NO_COMPANIES } from "./markets/no/companies.js";
 export { NO_METRIC_FIELDS } from "./markets/no/metricMap.js";
 export { UK_COMPANIES } from "./markets/uk/companies.js";
 export { UK_METRIC_TAGS } from "./markets/uk/metricMap.js";
+export { US_COMPANIES } from "./markets/us/companies.js";
 export { US_METRIC_TAGS } from "./markets/us/metricMap.js";
 import { ESEF_METRIC_TAGS as EU_METRIC_TAGS_IMPORT } from "./esef/metricMap.js";
 export { EU_COMPANIES } from "./markets/eu/companies.js";
 export { EU_METRIC_TAGS, resolveEuCompany } from "./markets/eu/fetcher.js";
 export { CA_COMPANIES } from "./markets/ca/companies.js";
 export { resolveCaCompany } from "./markets/ca/fetcher.js";
+export {
+  BR_COMPANIES,
+  normalizeCnpj,
+} from "./markets/br/companies.js";
+export {
+  BR_DFP_BASE_URL,
+  BR_SOURCE,
+  extractBrFundamentals,
+  fetchBrFundamentals,
+  resolveBrCompany,
+  type BrRow,
+  type BrStatements,
+} from "./markets/br/fetcher.js";
+export {
+  BR_FLOW_METRICS,
+  BR_METRIC_ACCOUNTS,
+} from "./markets/br/metricMap.js";
+export { JP_COMPANIES } from "./markets/jp/companies.js";
+export {
+  JP_EDINET_BASE,
+  JP_SOURCE,
+  extractJpFundamentals,
+  fetchJpFundamentals,
+  findLatestAnnualReport,
+  jpLookupWindow,
+  parseJpCsv,
+  resolveJpCompany,
+  type JpDocumentList,
+  type JpDocumentMeta,
+  type JpFact,
+} from "./markets/jp/fetcher.js";
+export {
+  JP_FLOW_METRICS,
+  JP_METRIC_TAGS,
+} from "./markets/jp/metricMap.js";
+export { NL_COMPANIES } from "./markets/nl/companies.js";
+export {
+  NL_KVK_BASE,
+  NL_METRIC_FIELDS,
+  NL_SOURCE,
+  extractNlFundamentals,
+  fetchNlFundamentals,
+  resolveNlCompany,
+  type KvkField,
+  type KvkStatement,
+} from "./markets/nl/fetcher.js";
+export { TW_COMPANIES } from "./markets/tw/companies.js";
 export { ESEF_METRIC_TAGS } from "./esef/metricMap.js";
+export {
+  DIRECTORY,
+  DIRECTORY_MARKETS,
+  FUNDAMENTALS_DIRECTORY_MARKETS,
+  isDirectoryMarket,
+  listMarketTickers,
+  listTickersByMarket,
+  lookupCompany,
+  searchCompanies,
+  type DirectoryEntry,
+  type DirectoryMarket,
+  type SearchOptions,
+} from "./directory.js";
+export {
+  parseDelimited,
+  rowsToObjects,
+} from "./csv.js";
+export { readZipEntries } from "./zip.js";
 export {
   ESEF_BASE,
   ESEF_SOURCE,
@@ -85,6 +157,9 @@ export const MARKETS: Record<Market, MarketAdapter> = {
   NO: { fetch: fetchNoFundamentals, metricTags: NO_METRIC_FIELDS },
   EU: { fetch: fetchEuFundamentals, metricTags: EU_METRIC_TAGS_IMPORT },
   CA: { fetch: fetchCaFundamentals, metricTags: US_METRIC_TAGS },
+  BR: { fetch: fetchBrFundamentals, metricTags: BR_METRIC_ACCOUNTS },
+  JP: { fetch: fetchJpFundamentals, metricTags: JP_METRIC_TAGS },
+  NL: { fetch: fetchNlFundamentals, metricTags: NL_METRIC_FIELDS },
 };
 
 /** True when the market has an adapter. */
@@ -95,14 +170,18 @@ export function isSupportedMarket(market: string): market is Market {
 /**
  * Return the unified annual fundamentals for a company.
  *
- * @param market "US", "UK", "NO", "EU" or "CA"
+ * @param market "US", "UK", "NO", "EU", "CA", "BR", "JP" or "NL"
  * @param id US ticker or CIK (for example "AAPL" or "0000320193");
  *           UK ticker (for example "TSCO") or Companies House number
  *           (for example "00445790");
  *           Norwegian ticker (for example "EQNR") or organisation number
  *           (for example "923609016");
  *           EU ticker (for example "ASML") or 20-character LEI;
- *           Canadian ticker (for example "RY") or SEC CIK.
+ *           Canadian ticker (for example "RY") or SEC CIK;
+ *           Brazilian ticker (for example "PETR4") or 14-digit CNPJ;
+ *           Japanese ticker (for example "7203"), 5-digit securities code or
+ *           EDINET code (for example "E02144");
+ *           Dutch ticker (for example "ASML") or 8-digit KVK number.
  */
 export async function getFundamentals(
   market: string,

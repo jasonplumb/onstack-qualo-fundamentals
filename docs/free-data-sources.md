@@ -6,7 +6,10 @@ for fundamentals, prices and dividends, worldwide. It also lists what the
 package pulls and what changed in each version.
 
 Date checked: 2026-12-21; updated 2026-12-22 (UK fix, India, Openbroker
-countries). Sources change their terms; re-check before launch. This is a
+countries); updated 2026-12-24 (Brazil, Japan, Netherlands built; India,
+Korea, Germany, Austria, Czechia, Poland, Turkey, Australia, Singapore,
+Thailand, Indonesia, Philippines, South Africa and other Openbroker markets
+screened). Sources change their terms; re-check before launch. This is a
 source-screening report, not legal advice.
 
 ## Rules used
@@ -52,12 +55,14 @@ source changes its terms. Do not add Yahoo or Twelve Data to this package.
 | 0 | filings.xbrl.org ESEF/UKSEF index | IFRS annual statements in xBRL-JSON for EU/EEA/UK listed companies | `v1.2.0`: UK fallback and `EU` market |
 | 0 | SEC Form 40-F `companyfacts` | Canadian companies listed in the US (IFRS or US GAAP) | `v1.2.0` (`CA`) |
 | 1 | Norway Brønnøysund Register Centre (Regnskapsregisteret + Enhetsregisteret) | Norwegian annual accounts | `v1.1.0` (`NO`) |
-| 2 | Brazil CVM open data (DFP/ITR) | Brazilian annual and quarterly statements (CSV/ZIP files) | Not built |
-| 3 | Japan EDINET API | Japanese annual securities reports (XBRL), needs a free key | Not built |
+| 2 | Brazil CVM open data (DFP/ITR) | Brazilian annual and quarterly statements (CSV/ZIP files) | `v1.3.0`: `BR` (annual DFP) |
+| 3 | Japan EDINET API | Japanese annual securities reports (XBRL-to-CSV), needs a free key | `v1.3.0`: `JP` (`EDINET_API_KEY`) |
 | 4 | Taiwan TWSE OpenAPI financial statements | Latest filed quarter only | Not mapped |
-| 5 | Netherlands KVK open dataset | Basic company reference data only, not accounts | Not built |
+| 5 | Netherlands KVK open jaarrekeningen dataset | Dutch annual accounts mapped fields (limited coverage) | `v1.3.0`: `NL` |
+| 6 | Netherlands KVK open dataset (basis bedrijfsgegevens) | Basic company reference data only, not accounts | Not built |
 
 India is blocked: no free official source with commercial display rights.
+Korea (OpenDART) stays uncertain/blocked. See the 2026-12-24 update below.
 
 ## How to read the tables
 
@@ -358,3 +363,116 @@ is bought or a source changes its terms.
 - Reads `us-gaap` tags first, then `ifrs-full` tags (`Revenue`, `ProfitLoss`,
   `Assets`, `Equity`), which covers most Canadian banks and miners.
 - Covers 40-F filers only. SEDAR+ rejects automated storage and has no API.
+
+## Update 2026-12-24: Brazil, Japan and Netherlands built; other broker markets screened
+
+This update covers the markets where Openbroker-connected brokers give Qualo
+users holdings. It adds three fundamentals adapters and screens the rest
+against the same four rules: official, documented, self-serve API of the data
+owner or regulator; free and read-only; terms that allow commercial use and
+display of figures to end users plus storage; and recorded limits and terms
+link. No source is used by scraping, and no paid tier is used.
+
+### Built in v1.3.0
+
+| Source | Data | Docs | Free limit | Commercial display? | Key | Verdict | Effort |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Brazil CVM open data — DFP (`dfp_cia_aberta_YYYY.zip`) | Annual standardised statements (DRE, BPA, BPP) as semicolon CSV inside a yearly ZIP (about 13 MB), plus restatements | <https://dados.cvm.gov.br/dataset/cia_aberta-doc-dfp>, <https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/DFP/DADOS/> | No key; no fixed quota published; CVM says robot access may be limited to protect availability. Package sends one request per second. Files update weekly for restatements. | ODbL (Open Database License): commercial use allowed with attribution to CVM and share-alike on derivative databases (<https://dados.cvm.gov.br/about>, <https://opendatacommons.org/licenses/odbl/>) | No | **USE — built (`BR`)** | Medium |
+| Japan EDINET API v2 (`documents.json`, `documents/{docID}`) | Annual securities reports (`docTypeCode` 120/130) XBRL facts via `type=5` XBRL-to-CSV ZIP (UTF-16LE, tab-delimited); document list JSON per filing date | <https://disclosure2dl.edinet-fsa.go.jp/guide/static/disclosure/download/ESE140206.pdf>, <https://disclosure2dl.edinet-fsa.go.jp/guide/static/disclosure/WZEK0110.html> | Free registration and API key. No numeric quota published; FSA may limit access by load and returns 429. API is date-keyed only; package scans the expected filing window and waits 350 ms between requests. | Public Data Licence 1.0 (PDL 1.0): commercial use allowed with source attribution and a note when data is edited; taxonomies excluded. FSA FAQ says there is no restriction aimed only at commercial use (<https://disclosure2dl.edinet-fsa.go.jp/guide/static/disclosure/WZEK0030.html>, <https://www.fsa.go.jp/en/policy/opendata/index.html>) | `EDINET_API_KEY` | **USE — built (`JP`)** | Medium–high |
+| Netherlands KVK open financial statements dataset (`opendata.kvk.nl/api/v1/hvds/jaarrekeningen/kvknummer/{kvknummer}`) | Adopted annual accounts filed in XBRL as nested key/value JSON (`FinancialYear`, `DocumentAdoptionDate`, balance sheet, income statement) | <https://developers.kvk.nl/documentation/open-dataset-jaarrekeningen-api> | No key; 1 request per minute per IP and 150 requests per 5 minutes shared across all users. Package waits 61 s between requests. | CC BY 4.0 (commercial use with attribution) (<https://creativecommons.org/licenses/by/4.0/legalcode.en>) | No | **USE — built (`NL`)**; coverage is limited and live check hit 429 during testing | Medium |
+
+Notes on the three builds:
+
+- **Brazil (`BR`)**: starter tickers `PETR4`, `PETR3`, `VALE3`, `ITUB4`,
+  `ITUB3`, `BBDC4`, `BBDC3`, `BBAS3`, `ABEV3`, `WEGE3`, `MGLU3`, `B3SA3`,
+  `BBSE3`, `BPAC11`, `SANB11`; any 14-digit CNPJ also works. The adapter reads
+  the current and previous yearly archives by default (the current archive can
+  be partial early in the year) and keeps one row per metric/period. It uses
+  consolidated rows (`_con`) over individual rows and the highest `VERSAO` for
+  restatements. Verified live on 2026-12-24: PETR4 FY2025 revenue
+  497,549,000,000 BRL, net income 110,605,000,000 BRL, assets
+  1,223,389,000,000 BRL, equity 417,587,000,000 BRL. `filed_date` is not in
+  the statement CSVs, so it is `null`. Attribution: cite CVM as the source and
+  share alike on derivative databases (ODbL).
+- **Japan (`JP`)**: starter tickers `7203`, `6758`, `8306`, `7974`, `9984`,
+  `7267`, `8058`, `8001`, `9432`, `7201`; 5-digit securities codes and
+  `E#####` EDINET codes also work. The adapter needs `EDINET_API_KEY` (a free
+  key from the FSA EDINET site; sign-up needed — see below). The document list
+  API only accepts a date, so the adapter scans the expected filing window
+  derived from the company's fiscal year end (about 55–100 days after it) or
+  the caller's `filingDateFrom` / `filingDateTo`. Document lists are cached
+  in memory per date. Facts are read from the `type=5` CSV ZIP: current year
+  (`当期`), no segment contexts, consolidated (`連結`) preferred over
+  individual (`個別`), JP GAAP and IFRS tags and management-summary tags
+  mapped. PDL 1.0 requires attribution and a note that values were selected
+  and converted to the package schema. Mocked tests cover the API flow; a
+  live run needs Jay's key.
+- **Netherlands (`NL`)**: starter tickers `ASML`, `INGA`, `ADYEN`, `HEIA`,
+  `AD`; any 8-digit KVK number also works. KVK maps filed XBRL into nested
+  fields; the adapter prefers `ConsolidatedBalanceSheet` /
+  `ConsolidatedIncomeStatement` over standalone statements and maps
+  `ResultAfterTax` (net income), `Assets` / `EquityAndLiabilities` (assets)
+  and `Equity` (equity). Revenue fields (`NetTurnover`, `Turnover`,
+  `NetRevenue`, `SumOfRevenue`) are not present in every filing, so revenue
+  can be absent. A 404 returns `[]` because the open dataset covers only
+  adopted XBRL filings; not every listed company is in it. A live request for
+  ASML during testing returned 404, then 429 (shared limit); mocked tests
+  cover the mapping. CC BY 4.0 requires attribution to KVK.
+
+### Screened in this pass (not built)
+
+| Country / source | Data | Docs | Free limit | Commercial display? | Key | Verdict | Effort |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| South Korea — OpenDART (FSS DART) | Original disclosures, financial statements XML, quarterly bulk financial statements | <https://engopendart.fss.or.kr/intro/main.do>, <https://engopendart.fss.or.kr/intro/terms.do> | Free key; usage allowance is set by OpenDART and can change (request-limit errors around 20,000 requests/day in practice) | Introduction says individuals, companies and institutions can use the API, but the terms limit usage and do **not** clearly grant commercial end-user display, storage or redistribution of extracted figures | Free key | **UNCERTAIN — not built.** Check terms in writing before use; treat as blocked for now. | Medium |
+| India — NSE, BSE, MCA21 | Corporate results and filings | <https://www.nseindia.com/static/market-data/corporate-data-subscription>, <https://www.nseindia.com/static/market-data/nse-data-policy>, <https://marketdata.bseindia.com/> | NSE/BSE corporate data is licensed; BSE needs KYC, agreement and fees; redistribution priced | Commercial market data must come from NSE Data at an approved price; BSE tariff lists a redistribution licence fee; no free commercial tier | Agreement | **REJECT.** No free official source with commercial display rights; website endpoints are not a licensed API and scraping is forbidden. | — |
+| Japan — JPX / J-Quants (prices) | TSE prices and history | <https://www.jpx.co.jp/english/markets/paid-info-equities/realtime>, <https://jpx.gitbook.io/j-quants-en> | Paid; J-Quants is positioned for individuals | Redistribution needs prior permission; not a free commercial display licence | Licence | **REJECT** for prices. EDINET (above) is the qualifying Japan source for fundamentals. | — |
+| Germany — Unternehmensregister Open Data API / Bundesanzeiger | Published accounting documents and deposited balance sheets | <https://www.unternehmensregister.de/nutzungsbedingungen-opendata.pdf>, <https://www.bundesanzeiger.de/pub/D088.pdf> | Free registered Open Data API; numeric quota not published | Terms restrict API access/processing to eligible EU/EEA users and prohibit use/processing in third countries; commercial end-user display, storage duration and redistribution are not clearly granted. Deposited balance sheets are fee-bearing. | Account | **UNCERTAIN — not built.** Needs legal review of third-country and display rights. | Medium–high |
+| Netherlands — KVK open dataset (basis bedrijfsgegevens) | Company reference data only | <https://developers.kvk.nl/en/documentation/open-dataset-basis-bedrijfsgegevens-api> | 1 request/minute per IP; 200 requests/5 minutes shared | CC BY 4.0 | No | **USE for reference data, not accounts** (the jaarrekeningen dataset above is built for `NL`). | Low |
+| Austria — Firmenbuch / JUSTIZ | Company register; annual accounts as paid documents | <https://justizonline.gv.at/jop/web/faq/kategorie/1/firmenbuchabfrage> | Free partial current extract only; full extracts and annual accounts are paid | No free statements reuse terms found; annual accounts are fee-bearing | Account | **REJECT.** No free self-serve API for financial statements. Austrian listed groups are covered by the `EU` ESEF adapter. | — |
+| Czechia — ARES (MFCR) | Register and entity data; no structured statements API verified | <https://data.mf.gov.cz/api/ares.html> | MFCR warns against more than 500 requests/minute and reserves the right to restrict abusive/automated use | Reuse licence for financial figures, commercial display and storage not established | No | **REJECT for fundamentals; UNCERTAIN for reference data.** Czech listed groups are covered by `EU` (ESEF). | Medium |
+| Poland — KRS Open API / MojePaństwo / GPW | Current and full register extracts; no structured statements API verified | <https://prs.ms.gov.pl/krs/openApi> | Numeric quota and reuse licence for financial figures not verified | Not verified | No | **REJECT for fundamentals.** Polish listed groups are covered by `EU` (ESEF). | Medium |
+| Turkey — Borsa Istanbul / MKK / KAP | Listed-company disclosures and statements | No qualifying free documented API verified | Not verified | Not verified | — | **UNCERTAIN / REJECT.** Borsa Istanbul market data is licensed; no free statements API with commercial display terms verified. | — |
+| Australia — ASIC company-register APIs / ASX | Company register data; ASX prices | <https://www.asic.gov.au/online-services/information-for-intermediaries/application-programming-interfaces-apis>, <https://www.asx.com.au/connectivity-and-data/information-services/price-data/how-to-access-asx-price-data> | ASIC API is free but needs Digital Service Provider approval; ASIC says new DSP applications are closed until 2027. ASX needs a MarketSource agreement and usage reporting. | \"No fee to access\" is not a commercial reuse licence for statements; ASX data is licensed and not free | Approval / licence | **REJECT.** No free equities statements source; Openbroker brokers in AU/NZ are crypto exchanges. | — |
+| Singapore — ACRA Financial Information Query API / SGX | Basic financial details for companies that filed XBRL; SGX prices | <https://www.acra.gov.sg/resources/eservice-tools-portals/api-marketplace>, <https://www.acra.gov.sg/resources/open-data-initiative> | API availability, price and quota not verified in this pass | Commercial display/storage rights not verified | Account | **UNCERTAIN — not built.** SGX has no official free self-serve market-data API. | Medium |
+| Thailand — SEC Open Data (One Report API) | One Report annual-report data catalogue includes financial statements and ratios; API uses `/onereport/*` with a Subscription-key | <https://secopendata.sec.or.th/>, <https://secopendata.sec.or.th/sec-open-apis?id=sec-api-overview&type=getting-started&user=developer>, <https://api-portal.sec.or.th/Agreement> | Requires product subscription key; old portal documented 3,000 calls/300 seconds (confirm on new portal) | SEC Open Data says data is free for commercial and personal use; API terms still govern accuracy and use, but the exact financial-statements endpoint and fields are not published clearly enough to build without guessing | Free key/subscription | **UNCERTAIN — not built.** Do not guess an endpoint; build after the exact API schema is confirmed. | Medium |
+| Thailand — SET / SETSMART | Company fundamental data and ratios | <https://media.set.or.th/set/Documents/2022/Oct/05_1_Company_Fundamental_Specification.pdf> | 30 requests/minute, 2 s between requests | History depends on the SETSMART package; free access and commercial display/redistribution rights not established | API key / package | **REJECT.** Not a free commercial display source. | — |
+| Indonesia — IDX | Financial statements and annual reports; IDX Data Reference | <https://www.idx.co.id/en/listed-companies/financial-statements-and-annual-report>, <https://www.idx.co.id/en/products/idx-data-services> | No free API limit published; IDX Data Reference is a subscription product with licensing categories | No free commercial display licence for statements established | Subscription | **REJECT.** | — |
+| Philippines — SEC AFS API (SECNumber) / PSE | Audited financial statements extracted from filed AFS via SECNumber API | <https://portal.sec.gov.ph/home/guides/API_DOCUMENTATION.pdf> | No published numeric limit established; output can reflect OCR as filed | Price, licence, commercial display and storage rights not established; PSE has no free API verified | Not verified | **UNCERTAIN — not built.** Verify access approval, fees and licence first. | Medium |
+| South Africa — JSE Company Financials / CIPC | JSE company financial products (CSV/XML); CIPC read-only register API | <https://marketdataconnect.jse.co.za/pages/Company-Financials-Daily>, <https://developer.cipc.co.za/> | JSE access needs approval, licensing and payment; CIPC API needs OAuth and product subscription | JSE governed by a paid Data Agreement; CIPC financial-statement endpoints and reuse rights not established | Account / subscription | **REJECT** for JSE; **UNCERTAIN** for CIPC (register data, not statements). | — |
+| Hong Kong — HKEXnews / HKEX | Filings; day-end closing files | <https://www.hkex.com.hk/eng/ods/historicalData.aspx> | Paid (for example HKD 1,500/month); no free statements API verified | Licence required | Account | **REJECT.** | — |
+| Vietnam / Malaysia — HOSE, HNX, Bursa Malaysia, SSI/TCBS/DNSE ecosystem | Listed-company statements and prices | No official free self-serve API with commercial display rights verified | Not verified | Not verified | — | **UNCERTAIN / REJECT.** | — |
+| Mexico / Chile / Colombia / Peru / Argentina | Listed-company statements and prices | BMV and BYMA are paid or uncertain; Chile CMF BEST+ needs a key and unverified terms; Colombia/Peru not verified | Not verified | Not verified | Varies | **REJECT** (Mexico, Brazil B3 prices) / **UNCERTAIN** (others). | — |
+| UAE / Saudi Arabia / Israel / Egypt | Listings and prices | No official free self-serve statements API with commercial display rights verified | Not verified | Not verified | — | **UNCERTAIN / REJECT.** | — |
+| Switzerland — SIX Swiss Exchange | Prices and data | <https://www.six-group.com/en/market-data/data-services.html> | No free tier found | Redistribution needs permission and licence fee | Licence | **REJECT.** Swiss companies are not ESEF; no qualifying source. | — |
+| Taiwan — TWSE OpenAPI statements / TPEx | Latest quarter statements on TWSE OpenAPI; OTC prices | <https://openapi.twse.com.tw/>, <https://www.tpex.org.tw/openapi/> | No numeric quota; latest quarter only; TPEx limits not verified | OGDL 1.0 for TWSE datasets with attribution (<https://data.gov.tw/en/license>); TPEx not verified | No | **USE — latest quarter only** (not mapped); prices/dividends are built (`TW`). | Medium |
+
+### Coverage after v1.3.0
+
+| Openbroker market | Qualo market | Source | Status |
+| --- | --- | --- | --- |
+| United States | `US` | SEC EDGAR `companyfacts` | Built (v1.0.0). No free legal US price/dividend feed. |
+| Canada | `CA` | SEC Form 40-F `companyfacts` | Built (v1.2.0) for 40-F filers only. SEDAR+ rejects automated use. |
+| United Kingdom | `UK` | Companies House iXBRL + ESEF fallback | Built (v1.0.0 / v1.2.0). |
+| EU/EEA (incl. Germany, Netherlands, Austria, Czechia, Poland, and others) | `EU` | filings.xbrl.org ESEF xBRL-JSON | Built (v1.2.0) for listed IFRS reporters in the index; starter tickers only. |
+| Norway | `NO` | Brreg annual accounts | Built (v1.1.0). |
+| Brazil | `BR` | CVM DFP open data (ODbL) | Built (v1.3.0). |
+| Japan | `JP` | EDINET API v2 (PDL 1.0) | Built (v1.3.0); needs `EDINET_API_KEY`. |
+| Netherlands | `NL` | KVK open jaarrekeningen (CC BY 4.0) | Built (v1.3.0); limited coverage. |
+| Taiwan | `TW` | TWSE OpenAPI | Prices and dividends built (v1.1.0); statements latest quarter only. |
+| India | — | NSE/BSE licensed corporate data | Blocked; no free commercial source. |
+| South Korea | — | OpenDART | Uncertain; terms do not clearly grant commercial display/storage. |
+| Australia, New Zealand | — | ASX/NZX licensed; Openbroker brokers are crypto | Blocked; no free equities source. |
+| Singapore, Thailand, Indonesia, Philippines, Vietnam, Malaysia, Hong Kong | — | No qualifying free official API verified | Blocked/uncertain (see table above). |
+| Turkey, Switzerland | — | Borsa Istanbul / SIX licensed; not ESEF | Blocked for now. |
+| Mexico, Chile, Colombia, Peru, Argentina | — | No qualifying free API verified (Brazil and Argentina uncertain) | Blocked/uncertain. |
+| UAE, Saudi Arabia, Israel, South Africa, Egypt | — | No qualifying free official API verified | Blocked/uncertain. |
+
+### Ticker and company directory
+
+`v1.3.0` adds a static, searchable directory built from the per-market starter
+mappings (`US`, `UK`, `CA`, `EU`, `NO`, `BR`, `JP`, `NL`, `TW`). Every entry
+has `ticker`, `market`, `exchange`, `country`, `name` and `company_id`. This
+lets Qualo insights pages resolve a held ticker or company name to the market
+and canonical id that `getFundamentals` needs. The directory is static; it is
+not a complete exchange list. Add companies to the per-market `companies.ts`
+file to widen it.

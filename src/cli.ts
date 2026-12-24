@@ -5,6 +5,8 @@ import {
   getFundamentals,
   getPrice,
   isSupportedMarket,
+  listMarketTickers,
+  lookupCompany,
   METRICS,
 } from "./index.js";
 
@@ -16,6 +18,8 @@ function usage(): void {
       "  qualo-fundamentals price TW <code> [--json]",
       "  qualo-fundamentals dividends TW <code> [--json]",
       "  qualo-fundamentals fx <base> <quote> [--json]",
+      "  qualo-fundamentals company <ticker-or-name> [--json]",
+      "  qualo-fundamentals tickers <market> [--json]",
       "",
       "Examples:",
       "  qualo-fundamentals US AAPL",
@@ -28,14 +32,23 @@ function usage(): void {
       "  qualo-fundamentals EU 724500Y6DUVHQD6OXN27",
       "  qualo-fundamentals CA RY",
       "  qualo-fundamentals CA 0001000275",
+      "  qualo-fundamentals BR PETR4",
+      "  qualo-fundamentals BR 33.000.167/0001-01",
+      "  qualo-fundamentals JP 7203",
+      "  qualo-fundamentals JP E02144",
+      "  qualo-fundamentals NL ASML",
+      "  qualo-fundamentals NL 17085815",
       "  qualo-fundamentals price TW 2330",
       "  qualo-fundamentals dividends TW 2330",
       "  qualo-fundamentals fx EUR USD",
+      "  qualo-fundamentals company tesla",
+      "  qualo-fundamentals tickers JP",
       "",
       "Environment:",
       "  SEC_USER_AGENT           Required for US and CA. Must carry a contact email.",
       "  COMPANIES_HOUSE_API_KEY  Required for UK. Free key from Companies House.",
-      "  (NO, EU, TW and FX need no key.)",
+      "  EDINET_API_KEY           Required for JP. Free key from the FSA EDINET site.",
+      "  (NO, EU, BR, NL, TW and FX need no key.)",
     ].join("\n"),
   );
 }
@@ -94,6 +107,48 @@ async function main(): Promise<void> {
         const range = `${row.period_start ?? "?"}..${row.period_end ?? "?"}`;
         console.log(
           `${row.fiscal_year}  ${row.period_label.padEnd(6)} ${range.padEnd(24)} cash/share ${row.cash_dividend_per_share}  stock/share ${row.stock_dividend_per_share}  ${row.currency}`,
+        );
+      }
+      return;
+    } catch (error) {
+      exitWithError(error);
+    }
+  }
+
+  if (command === "company") {
+    if (rest.length !== 2) {
+      usage();
+      process.exit(2);
+    }
+    const hit = lookupCompany(rest[1]);
+    if (!hit) {
+      console.log(`No company found for "${rest[1]}".`);
+      return;
+    }
+    if (json) {
+      console.log(JSON.stringify(hit, null, 2));
+      return;
+    }
+    console.log(
+      `${hit.name} (${hit.ticker}) — ${hit.exchange}, ${hit.country} — market ${hit.market} — id ${hit.company_id}`,
+    );
+    return;
+  }
+
+  if (command === "tickers") {
+    if (rest.length !== 2) {
+      usage();
+      process.exit(2);
+    }
+    try {
+      const entries = listMarketTickers(rest[1]);
+      if (json) {
+        console.log(JSON.stringify(entries, null, 2));
+        return;
+      }
+      for (const entry of entries) {
+        console.log(
+          `${entry.ticker.padEnd(8)} ${entry.name} — ${entry.exchange} — ${entry.company_id}`,
         );
       }
       return;

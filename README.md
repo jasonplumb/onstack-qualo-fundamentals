@@ -7,8 +7,12 @@ Turns public filings and official open data into one schema. It reads:
 - **EU**: ESEF annual reports (IFRS) for listed companies in the EU and EEA, through the xBRL-JSON index at filings.xbrl.org (no key).
 - **Canada (`CA`)**: SEC Form 40-F `companyfacts` for Canadian companies listed in the US (no extra key; uses `SEC_USER_AGENT`).
 - **Norway (`NO`)**: Brønnøysund Register Centre annual accounts (no API key).
+- **Brazil (`BR`)**: CVM open data DFP annual statements from the yearly CSV/ZIP archive (no API key; ODbL).
+- **Japan (`JP`)**: EDINET API v2 annual securities reports (XBRL-to-CSV, PDL 1.0; needs a free `EDINET_API_KEY`).
+- **Netherlands (`NL`)**: KVK open financial statements dataset, adopted XBRL filings mapped to fields (no API key; CC BY 4.0; limited coverage).
 - **Taiwan prices and dividends (`TW`)**: TWSE OpenAPI (no API key).
 - **FX**: ECB euro foreign exchange reference rates (no API key).
+- **Company and ticker directory**: a searchable list of tickers and companies across every covered market, with exchange, country, name and canonical id.
 
 It returns annual figures for four metrics: `revenue`, `net_income`, `assets` and `equity`. It also returns end-of-day quotes, dividend distributions and daily FX reference rates. See [docs/free-data-sources.md](docs/free-data-sources.md) for the research on which free sources are legal to use, their terms and their limits.
 
@@ -17,7 +21,7 @@ MIT licence. No keys or secrets are stored in this repository.
 ## Install
 
 ```bash
-npm install github:jasonplumb/onstack-qualo-fundamentals#v1.2.0
+npm install github:jasonplumb/onstack-qualo-fundamentals#v1.3.0
 ```
 
 The package builds itself on install (`prepare` script) and also ships its built `dist/src` files at the tag.
@@ -28,10 +32,11 @@ The package builds itself on install (`prepare` script) and also ships its built
 | --- | --- | --- |
 | `SEC_USER_AGENT` | US and CA adapters | User-Agent header with a contact email, for example `Qualo Fundamentals you@example.com`. The SEC asks for this so it can reach you. |
 | `COMPANIES_HOUSE_API_KEY` | UK adapter | Free key from <https://developer.company-information.service.gov.uk/>. Sent as HTTP Basic auth (key as username, empty password). |
+| `EDINET_API_KEY` | JP adapter | Free EDINET API key from the FSA EDINET site (<https://disclosure2dl.edinet-fsa.go.jp/>). Register an EDINET account, then copy the API key shown on the site. Sent as the `Subscription-Key` query parameter. |
 
 When a variable is missing, `getFundamentals` throws a `MissingEnvError` with code `MISSING_ENV` and the variable name. Callers can show a clear message instead of failing the page.
 
-`NO`, `EU`, `TW` prices and dividends, and FX need **no key**. No new environment variables are needed for them.
+`NO`, `EU`, `BR`, `NL`, `TW` prices and dividends, FX, and the company directory need **no key**.
 
 ## Usage
 
@@ -51,7 +56,19 @@ const asml = await getFundamentals("EU", "ASML");
 const byLei = await getFundamentals("EU", "724500Y6DUVHQD6OXN27");
 // Canada: ticker or SEC CIK:
 const rbc = await getFundamentals("CA", "RY");
+// Brazil: ticker or 14-digit CNPJ:
+const petrobras = await getFundamentals("BR", "PETR4");
+const byCnpj = await getFundamentals("BR", "33.000.167/0001-01");
+// Japan: TSE ticker, 5-digit securities code or EDINET code (needs EDINET_API_KEY):
+const toyota = await getFundamentals("JP", "7203");
+const byEdinet = await getFundamentals("JP", "E02144");
+// Netherlands: ticker or 8-digit KVK number:
+const asmlNl = await getFundamentals("NL", "ASML");
 ```
+
+Optional keys in `FundamentalsOptions` (besides `revalidate` and `fetch`):
+`fiscalYear` picks a CVM DFP archive year for `BR`; `filingDateFrom` and
+`filingDateTo` set the EDINET filing-date scan window for `JP` (ISO dates).
 
 In Next.js server code, pass a cache window so fetches use the Next data cache:
 
@@ -73,6 +90,47 @@ const dividends = await getDividends("TW", "2330"); // all filed distributions
 `getDividends` returns `Dividend[]`: `market`, `ticker_or_number`, `name`, `fiscal_year` (year of the dividend, Taiwan ROC year + 1911), `period_label`, `period_start`, `period_end`, `cash_dividend_per_share`, `stock_dividend_per_share` (shares per share), `cash_dividend_total`, `currency`, `source`. A stock with no distribution returns `[]`.
 
 TWSE OpenAPI publishes the latest trading day only. To keep a price history, store one quote per trading day. Each fetch uses the caller's cache hint (`revalidate`) and is sent at most 4 times per second.
+
+### Company and ticker directory
+
+Qualo insights pages can use the directory to turn a held ticker or company
+name into the market and canonical id that `getFundamentals` needs.
+
+```ts
+import {
+  lookupCompany,
+  searchCompanies,
+  listMarketTickers,
+  listTickersByMarket,
+  DIRECTORY,
+} from "@onstack/qualo-fundamentals";
+
+lookupCompany("AAPL");
+// { ticker: "AAPL", market: "US", exchange: "NASDAQ", country: "US",
+//   name: "Apple Inc.", company_id: "CIK0000320193" }
+
+lookupCompany("taiwan semiconductor"); // TSMC 2330, market TW
+lookupCompany("asml");                 // EU entry (first match); pass market for NL
+lookupCompany("ASML", { market: "NL" });
+
+searchCompanies("bank", { market: "CA", limit: 10 }); // ranked results
+listMarketTickers("JP");        // all JP directory entries for ticker dropdowns
+listTickersByMarket();          // { US: [...], UK: [...], NO: [...], ... }
+```
+
+Every `DirectoryEntry` has: `ticker`, `market` (`US`, `UK`, `CA`, `EU`, `NO`,
+`BR`, `JP`, `NL`, `TW`), `exchange`, `country` (ISO code), `name` and
+`company_id` (the adapter's canonical id: `CIK...`, Companies House number,
+LEI, organisation number, CNPJ digits, EDINET code, KVK number or TWSE
+code). Search ignores case and diacritics. Exact ticker matches come first,
+then ticker prefixes, then company-name matches. A ticker can occur in more
+than one market (for example `ASML` in `EU` and `NL`); pass `market` to limit
+the result. The directory is built from the per-market starter mappings, so
+it is a starter set, not a full exchange list. `lookupCompany` returns one
+entry or `null`; `searchCompanies` returns an array.
+
+The CLI also has `qualo-fundamentals company <ticker-or-name>` and
+`qualo-fundamentals tickers <market>`.
 
 ### FX reference rates
 
@@ -98,9 +156,17 @@ qualo-fundamentals EU ASML
 qualo-fundamentals EU 724500Y6DUVHQD6OXN27
 qualo-fundamentals CA RY
 qualo-fundamentals CA 0001000275
+qualo-fundamentals BR PETR4
+qualo-fundamentals BR 33.000.167/0001-01
+qualo-fundamentals JP 7203
+qualo-fundamentals JP E02144
+qualo-fundamentals NL ASML
+qualo-fundamentals NL 17085815
 qualo-fundamentals price TW 2330
 qualo-fundamentals dividends TW 2330
 qualo-fundamentals fx EUR USD
+qualo-fundamentals company tesla
+qualo-fundamentals tickers JP
 ```
 
 Or from source: `npm run cli -- price TW 2330`.
@@ -111,10 +177,10 @@ Every row has these fields:
 
 | Field | Description |
 | --- | --- |
-| `company_id` | `CIK##########` for the US and Canada; Companies House company number for the UK (for example `00445790`, `SC095000`); Norwegian organisation number for Norway (for example `923609016`); 20-character LEI for the EU. |
-| `market` | `US`, `UK`, `NO`, `EU` or `CA`. |
+| `company_id` | `CIK##########` for the US and Canada; Companies House company number for the UK (for example `00445790`, `SC095000`); Norwegian organisation number for Norway (for example `923609016`); 20-character LEI for the EU; 14-digit CNPJ for Brazil; EDINET code for Japan (for example `E02144`); 8-digit KVK number for the Netherlands. |
+| `market` | `US`, `UK`, `NO`, `EU`, `CA`, `BR`, `JP` or `NL`. |
 | `name` | Company name from the register or mapping. |
-| `ticker_or_number` | Ticker when known (`AAPL`, `TSCO`, `EQNR`, `ASML`, `RY`), else the company id. |
+| `ticker_or_number` | Ticker when known (`AAPL`, `TSCO`, `EQNR`, `ASML`, `RY`, `PETR4`, `7203`), else the company id. |
 | `metric` | `revenue`, `net_income`, `assets`, `equity`. |
 | `period_start` | ISO date, or `null` for balance sheet instants. |
 | `period_end` | ISO date. |
@@ -122,9 +188,9 @@ Every row has these fields:
 | `value` | Number in the reporting currency (not scaled). |
 | `unit` | ISO currency code (`USD`, `GBP`, `EUR`, ...). |
 | `currency` | ISO currency code (`USD`, `GBP`, `EUR`, ...). |
-| `source` | `SEC XBRL companyfacts`, `SEC XBRL companyfacts (Form 40-F)`, `Companies House iXBRL accounts`, `ESEF XBRL-JSON (FCA/EU filing via filings.xbrl.org)` or `Brønnøysund Register Centre annual accounts`. |
+| `source` | `SEC XBRL companyfacts`, `SEC XBRL companyfacts (Form 40-F)`, `Companies House iXBRL accounts`, `ESEF XBRL-JSON (FCA/EU filing via filings.xbrl.org)`, `Brønnøysund Register Centre annual accounts`, `CVM open data DFP (Brazil)`, `EDINET API v2 XBRL-to-CSV (Japan FSA)` or `KVK open data jaarrekeningen (CC BY 4.0)`. |
 | `filed_date` | Filing date (`YYYY-MM-DD`), or `null` when the source does not publish one (Norway, and ESEF rows from filings.xbrl.org). |
-| `accession` | SEC accession number, Companies House transaction id, Brreg journal number, or ESEF filing id (`fxo_id`). |
+| `accession` | SEC accession number, Companies House transaction id, Brreg journal number, ESEF filing id (`fxo_id`), CVM reference date and version, EDINET `docID`, or KVK number and year. |
 
 ## What maps cleanly
 
@@ -173,6 +239,70 @@ Every row has these fields:
 - Starter tickers: `OR`, `BNP`, `ASML`, `AIR`, `INGA`, `HEIA`, `ADYEN`, `IBE`, `SAN`, `ENI`, `NOKIA`, `ABI`, `NOVO-B`. Any 20-character LEI also works. The mapping is a starter set, not full exchange coverage; add tickers in `src/markets/eu/companies.ts`.
 - filings.xbrl.org is a secondary, incomplete index, not the regulator. It can lag or miss a filing. Check the original filing before relying on a figure.
 
+### Brazil (`BR`, CVM DFP)
+
+- Reads the CVM yearly DFP archive (`dfp_cia_aberta_<year>.zip`, about 13 MB
+  of semicolon CSVs). By default it reads the current year and the previous
+  year and merges rows, because the current archive can be partial early in
+  the year.
+- `revenue`: DRE account `3.01` (Receita de Venda de Bens e/ou Serviços).
+- `net_income`: DRE `3.11` (Lucro/Prejuízo do Período).
+- `assets`: BPA `1` (Total do Ativo).
+- `equity`: BPP `2.03` (Patrimônio Líquido).
+- Consolidated rows (`_con`) win over individual rows (`_ind`); restatements
+  use the highest `VERSAO`. `ESCALA_MOEDA` = `MIL` multiplies by 1,000.
+  `MOEDA` `REAL` maps to `BRL`.
+- Starter tickers: `PETR4`, `PETR3`, `VALE3`, `ITUB4`, `ITUB3`, `BBDC4`,
+  `BBDC3`, `BBAS3`, `ABEV3`, `WEGE3`, `MGLU3`, `B3SA3`, `BBSE3`, `BPAC11`,
+  `SANB11`. Any 14-digit CNPJ also works. `filed_date` is `null` because the
+  statement CSVs do not include a filing date.
+- Licence: ODbL. Cite CVM and share alike on derivative databases.
+
+### Japan (`JP`, EDINET API v2)
+
+- Needs `EDINET_API_KEY` (free FSA key). Reads the document list per date and
+  the annual securities report (`docTypeCode` 120, corrected 130) as the
+  `type=5` XBRL-to-CSV ZIP (UTF-16LE, tab-delimited).
+- EDINET's list API only accepts a date, so the adapter scans the expected
+  filing window for the company's fiscal year end (55–100 days after it) or
+  the `filingDateFrom` / `filingDateTo` options. Document lists are cached in
+  memory per date. Requests are spaced 350 ms apart.
+- `revenue`: `jpcrp_cor:NetSalesSummaryOfBusinessResults`, then
+  `jppfs_cor:NetSales`, `jpigp_cor:RevenueIFRS`, and other summary/IFRS tags.
+- `net_income`: `jpcrp_cor:ProfitLossAttributableToOwnersOfParentSummaryOfBusinessResults`,
+  then `jppfs_cor:ProfitLoss`, `jpigp_cor:ProfitLossIFRS`.
+- `assets`: `jpcrp_cor:TotalAssetsSummaryOfBusinessResults`, then
+  `jppfs_cor:Assets`, `jpigp_cor:AssetsIFRS`.
+- `equity`: `jpcrp_cor:NetAssetsSummaryOfBusinessResults`, then
+  `jppfs_cor:NetAssets`, `jpigp_cor:EquityIFRS`.
+- Only current-year facts (`当期`) are used; segment contexts are dropped and
+  consolidated (`連結`) wins over individual (`個別`). Values are in JPY unless
+  the unit says otherwise.
+- Starter tickers: `7203`, `6758`, `8306`, `7974`, `9984`, `7267`, `8058`,
+  `8001`, `9432`, `7201`. 5-digit securities codes and `E#####` EDINET codes
+  also work. PDL 1.0: attribute the source and note that figures were
+  selected and mapped.
+
+### Netherlands (`NL`, KVK open jaarrekeningen)
+
+- Reads `opendata.kvk.nl/api/v1/hvds/jaarrekeningen/kvknummer/<kvk>` for an
+  8-digit KVK number or starter ticker. KVK returns nested key/value fields
+  for adopted XBRL annual accounts.
+- `revenue`: `NetTurnover`, `Turnover`, `NetRevenue`, `SumOfRevenue` (not in
+  every filing).
+- `net_income`: `ResultAfterTax`.
+- `assets`: `Assets`, then `EquityAndLiabilities`.
+- `equity`: `Equity`.
+- Consolidated statements (`ConsolidatedBalanceSheet`,
+  `ConsolidatedIncomeStatement`) win over standalone statements. Values are
+  in `EUR`. The dataset covers only adopted XBRL filings, so coverage is
+  limited; a 404 returns `[]`.
+- KVK limits: 1 request per minute per IP and 150 requests per 5 minutes
+  shared; the adapter waits 61 seconds between requests. CC BY 4.0: credit
+  KVK.
+- Starter tickers: `ASML`, `INGA`, `ADYEN`, `HEIA`, `AD`. Any 8-digit KVK
+  number also works.
+
 ### Norway (Brreg annual accounts)
 
 - Reads the company's annual accounts from Regnskapsregisteret and its name from Enhetsregisteret.
@@ -192,16 +322,16 @@ Every row has these fields:
 | United States | Alpaca, IBKR, moomoo, Public, Questrade, TradeStation, Tradier, Webull, Schwab, E*TRADE, tastytrade | `US` | Built (SEC EDGAR). No free legal US price/dividend feed. |
 | Canada | Questrade, IBKR, NDAX, Shakepay, Alpaca, Webull | `CA` | Built for SEC 40-F filers. SEDAR+ has no free API and bans automated storage. |
 | United Kingdom | Trading 212, Capital.com, IG, Saxo, OANDA, eToro, Freedom, Indexa | `UK` | Built (Companies House iXBRL, ESEF fallback for PDF-only groups). |
-| EU and EEA (AT, BE, BG, HR, CY, CZ, DK, EE, FI, FR, GR, HU, IE, IT, LV, LT, LU, MT, NL, PL, PT, RO, SK, SI, ES, SE) | Trading 212, Capital.com, IG, Saxo, OANDA, eToro, comdirect, Freedom, Directa, TradeVille, CS, etc. | `EU` (ESEF); `NO` (Brreg) | Built for listed IFRS reporters in the filings.xbrl.org ESEF index. Starter ticker set only. |
+| EU and EEA (AT, BE, BG, HR, CY, CZ, DK, EE, FI, FR, GR, HU, IE, IT, LV, LT, LU, MT, NL, PL, PT, RO, SK, SI, ES, SE) | Trading 212, Capital.com, IG, Saxo, OANDA, eToro, comdirect, Freedom, Directa, TradeVille, CS, etc. | `EU` (ESEF); `NO` (Brreg); `NL` (KVK) | Built for listed IFRS reporters in the filings.xbrl.org ESEF index. Starter ticker set only. Netherlands also has a KVK open-data adapter (limited coverage). Germany, Austria, Czechia and Poland listed groups are covered through `EU` (ESEF). |
 | Norway | Saxo, eToro, IG, OANDA | `NO` | Built (Brreg). |
 | India | Zerodha, Upstox, Groww, Angel One, Kotak, ICICI Direct, Fyers, Dhan, and others | — | **Blocked.** NSE/BSE corporate results are sold under licence; no free self-serve API with commercial display rights. |
-| Japan | Kabu, Rakuten, Bitflyer (crypto) | — | Qualified (EDINET, free key, PDL 1.0), not built. |
+| Japan | Kabu, Rakuten, Bitflyer (crypto) | `JP` | Built (EDINET API v2, PDL 1.0; needs free `EDINET_API_KEY`). JPX prices are licensed. |
 | Korea | KIS, Kiwoom, KB, NH, Meritz, Yuanta KR, Toss | — | Blocked for now: OpenDART terms do not clearly grant commercial display and storage. |
 | Taiwan | uSMART, KGI, Sinopac, Fubon, Yuanta, E.SUN, Taishin | `TW` prices/dividends | Built for prices and dividends. Financial statements endpoint is latest quarter only. |
-| Thailand, Vietnam, Singapore, Malaysia, Indonesia, Philippines, Hong Kong | InnovestX/Settrade, SSI, TCBS, DNSE, POEMS, Futu, Tiger, Longbridge, Gotrade | — | No free official API with commercial display rights verified. |
-| Brazil, Mexico, Argentina, Chile, Colombia, Peru | Clear (XP), IOL, PPI, Futura, Newton, Creditas | — | Brazil CVM open data (ODbL) qualifies, not built. Others no verified free API. |
+| Thailand, Vietnam, Singapore, Malaysia, Indonesia, Philippines, Hong Kong | InnovestX/Settrade, SSI, TCBS, DNSE, POEMS, Futu, Tiger, Longbridge, Gotrade | — | No free official API with commercial display rights verified. Thailand SEC Open Data and Singapore ACRA need a closer terms/schema check; Philippines SEC AFS API is uncertain. |
+| Brazil, Mexico, Argentina, Chile, Colombia, Peru | Clear (XP), IOL, PPI, Futura, Newton, Creditas | `BR` | Built (CVM DFP open data, ODbL). Mexico/Chile/Colombia/Peru/Argentina have no verified free source. |
 | Australia, New Zealand | BTC Markets, CoinSpot, CoinJar, Independent Reserve (crypto) | — | ASX/NZX price data is licensed; no qualifying equities source. |
-| UAE, Saudi Arabia, Israel, South Africa, Egypt | eToro, IG, OANDA, Saxo, Tiger, Futu | — | No qualifying free API verified. |
+| UAE, Saudi Arabia, Israel, South Africa, Egypt | eToro, IG, OANDA, Saxo, Tiger, Futu | — | No qualifying free API verified. JSE corporate financials are licensed and paid. |
 | Switzerland, Turkey | (Swissquote/eToro etc.) | — | Not ESEF; SIX/Borsa Istanbul data is licensed. |
 
 ## What does not map cleanly
@@ -215,6 +345,9 @@ Every row has these fields:
 - **ESEF index limits.** filings.xbrl.org is not the regulator and is not complete. It may lag months behind filing and may not have every company. `filed_date` is `null` for ESEF rows. The source terms say "no restrictions at present"; re-check them before relying on the data.
 - **Canada coverage.** Only companies that file Form 40-F with the SEC. Canadian companies that use only SEDAR+ are not covered.
 - **India.** No qualifying free source under our rules. NSE corporate data is licensed and BSE corporate data is sold with KYC and a fee. Do not scrape the exchange websites.
+- **Japan EDINET lookup.** The document list API is date-keyed only, so the first lookup scans up to about 46 dates in the expected filing window (about 16 seconds at 350 ms per request). Document lists are cached in memory per date, and callers should use `revalidate` or pass `filingDateFrom` / `filingDateTo` when the filing date is known. Coverage is limited to the starter ticker map or an explicit securities/EDINET code.
+- **Brazil archive size.** Each yearly CVM DFP ZIP is about 13 MB, and the default lookup reads the current and previous years. Use the Next data cache and avoid calling it on every request. Only annual DFP rows are returned; quarterly ITR is not used.
+- **Netherlands coverage.** The KVK open dataset includes only adopted XBRL annual accounts, not every listed company, and some filings lack a revenue field. KVK rate limits are tight (1 request per minute per IP, 150 per 5 minutes shared).
 - **Norway coverage.** Brreg returns the last three submitted annual accounts, in standard format only. Certain special-reporting entities (including some banks and insurers) are not in the dataset. There is no filed date, so `filed_date` is `null`.
 - **Non-annual periods.** Half-year, quarterly and "made up to" period changes are not in the output. Only annual figures are returned.
 - **Fiscal vs calendar year.** `fiscal_year` is the calendar year of `period_end` (Apple FY2026 ends 2026-09-26, so 2026; Tesco FY ending 2026-02-28 is 2026; Unilever FY ending 2025-12-31 is 2025). Retailers with 52/53-week years can end in early January of the next calendar year; their `period_end` carries the exact date.
@@ -232,6 +365,10 @@ Every row has these fields:
 - **Brreg (Norway)**: Norwegian Licence for Open Government Data (NLOD). Credit Brønnøysund Register Centre.
 - **TWSE (Taiwan)**: Open Government Data License v1.0 (OGDL), <https://data.gov.tw/en/license>. Credit the Taiwan Stock Exchange (TWSE) and name the dataset and year where shown.
 - **ECB**: free access and free reuse; cite the ECB and do not modify the statistics.
+- **CVM (Brazil)**: Open Data Commons Open Database License (ODbL). Cite CVM as the source; derivative databases must be shared alike.
+- **EDINET (Japan FSA)**: Public Data Licence 1.0 (PDL 1.0). Credit the source and note that figures were selected and mapped to the package schema.
+- **KVK (Netherlands)**: CC BY 4.0. Credit KVK.
+- **Company directory**: built from the public mapping lists shipped in this package; no third-party directory data.
 
 ## Add a new market
 
@@ -268,13 +405,15 @@ npm test
 QUALO_SKIP_LIVE=1 npm test
 ```
 
-- Offline tests always run: schema and tag selection for US, iXBRL parsing, group/consolidated selection and tag mapping for UK, saved real ESEF filing samples for Tesco (FY2026) and Unilever (FY2025), Canada IFRS 40-F mapping, Brreg field mapping and company selection for Norway, TWSE date/price/dividend parsing, and ECB CSV parsing and cross-rate maths.
+- Offline tests always run: schema and tag selection for US, iXBRL parsing, group/consolidated selection and tag mapping for UK, saved real ESEF filing samples for Tesco (FY2026) and Unilever (FY2025), Canada IFRS 40-F mapping, Brreg field mapping and company selection for Norway, CVM DFP ZIP/CSV parsing and consolidated/version selection for Brazil, EDINET UTF-16LE CSV parsing, filing-window and annual-report selection, missing-key and mocked API flow for Japan, KVK field mapping and mocked API flow for Netherlands, TWSE date/price/dividend parsing, ECB CSV parsing and cross-rate maths, and the company/ticker directory lookup, search and per-market lists.
 - Live tests run for **Apple (CIK 0000320193, FY2026), Microsoft and Coca-Cola** and for **Royal Bank of Canada (`RY`) and Barrick (`ABX`) Form 40-F** when `SEC_USER_AGENT` is set.
 - Live tests run for **Tesco (`TSCO`), Unilever (`ULVR`), Diageo (`DGE`) and Lloyds (`LLOY`)** when `COMPANIES_HOUSE_API_KEY` is set and `QUALO_SKIP_LIVE` is not `1`.
 - Live tests for **Norway (Equinor, Telenor), Taiwan (TSMC 2330) and ECB rates** need no key and run by default. Set `QUALO_SKIP_LIVE=1` to skip them.
 - The live EU ESEF test is opt-in (`QUALO_LIVE_ESEF=1`) because filings.xbrl.org can be slow.
+- Japan (`JP`) tests run against mocked EDINET responses; a live run needs `EDINET_API_KEY`. Without the environment variable the live-call test reports as skipped because the mock test sets its own key.
+- Brazil (`BR`) is verified live against CVM (PETR4 FY2025) and has mocked tests for archive parsing. Netherlands (`NL`) is tested with mocked KVK JSON because the KVK open dataset has tight shared limits.
 - Without the environment variable, the US, CA and UK live tests report as skipped; the offline tests still pass.
 
 ## Versioning
 
-`v1.0.0` was the first release (US and UK fundamentals). `v1.1.0` adds Norway fundamentals, TWSE prices and dividends, and ECB FX rates. `v1.2.0` fixes UK group-account mapping (Consolidated dimension, 52/53-week years, EUR, PDF-only fallback via ESEF) and adds EU (ESEF) and Canada (SEC 40-F) fundamentals. Tags are semver: `vMAJOR.MINOR.PATCH`. This package is not published to npm; Qualo installs it by GitHub tag.
+`v1.0.0` was the first release (US and UK fundamentals). `v1.1.0` adds Norway fundamentals, TWSE prices and dividends, and ECB FX rates. `v1.2.0` fixes UK group-account mapping (Consolidated dimension, 52/53-week years, EUR, PDF-only fallback via ESEF) and adds EU (ESEF) and Canada (SEC 40-F) fundamentals. `v1.3.0` adds Brazil (`BR`, CVM DFP), Japan (`JP`, EDINET API v2 with `EDINET_API_KEY`) and Netherlands (`NL`, KVK open jaarrekeningen) fundamentals, the searchable company and ticker directory exports, and new `FundamentalsOptions` fields (`fiscalYear`, `filingDateFrom`, `filingDateTo`). Tags are semver: `vMAJOR.MINOR.PATCH`. This package is not published to npm; Qualo installs it by GitHub tag.

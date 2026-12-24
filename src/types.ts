@@ -1,6 +1,6 @@
 /** Shared metric schema for every market adapter. */
 
-export type Market = "US" | "UK" | "NO" | "EU" | "CA";
+export type Market = "US" | "UK" | "NO" | "EU" | "CA" | "BR" | "JP" | "NL";
 
 export const METRICS = ["revenue", "net_income", "assets", "equity"] as const;
 export type MetricName = (typeof METRICS)[number];
@@ -41,6 +41,19 @@ export interface FundamentalsOptions {
   revalidate?: number;
   /** Custom fetch implementation, for tests. */
   fetch?: typeof fetch;
+  /**
+   * Archive year for CVM DFP (`BR`). Defaults to the current year, then the
+   * previous year when the current archive is not published yet.
+   */
+  fiscalYear?: number;
+  /**
+   * First filing date to scan in the EDINET document list (`JP`), ISO
+   * `YYYY-MM-DD`. When omitted, the adapter derives a window from the
+   * company's fiscal year end.
+   */
+  filingDateFrom?: string;
+  /** Last filing date to scan for EDINET (`JP`), ISO `YYYY-MM-DD`. */
+  filingDateTo?: string;
 }
 
 export class MissingEnvError extends Error {
