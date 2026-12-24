@@ -23,9 +23,9 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jasonplumb/onstack-qualo-fundamentals.git"
+    "url": "git+https://github.com/onstack-ventures/qualo-fundamentals.git"
   },
-  "homepage": "https://github.com/jasonplumb/onstack-qualo-fundamentals#readme",
+  "homepage": "https://github.com/onstack-ventures/qualo-fundamentals#readme",
   "engines": {
     "node": ">=20"
   },
