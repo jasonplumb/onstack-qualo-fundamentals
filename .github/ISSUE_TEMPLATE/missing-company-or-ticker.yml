@@ -1,0 +1,39 @@
+name: Missing company or ticker
+about: Ask for a company, ticker or market that is not covered yet
+description: Tell us which company or ticker is missing. Do not include secrets.
+title: "Missing company or ticker: "
+labels: ["data", "enhancement"]
+body:
+  - type: input
+    id: ticker
+    attributes:
+      label: Ticker
+      description: The ticker you expected to find (for example TSCO)
+    validations:
+      required: true
+  - type: input
+    id: company
+    attributes:
+      label: Company
+      description: Company name
+    validations:
+      required: true
+  - type: input
+    id: market
+    attributes:
+      label: Market and exchange
+      description: Country, market code and exchange (for example UK, London Stock Exchange)
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Official source (optional)
+      description: Link to the official filing or exchange page for this company
+  - type: checkboxes
+    id: read-only
+    attributes:
+      label: Read-only
+      options:
+        - label: This request is for read-only company data and contains no secrets.
+          required: true
