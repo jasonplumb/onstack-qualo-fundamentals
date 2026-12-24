@@ -1,7 +1,9 @@
 import { BR_COMPANIES } from "./markets/br/companies.js";
 import { CA_COMPANIES } from "./markets/ca/companies.js";
+import { IN_COMPANIES } from "./markets/in/companies.js";
 import { EU_COMPANIES } from "./markets/eu/companies.js";
 import { JP_COMPANIES } from "./markets/jp/companies.js";
+import { KR_COMPANIES } from "./markets/kr/companies.js";
 import { NL_COMPANIES } from "./markets/nl/companies.js";
 import { NO_COMPANIES } from "./markets/no/companies.js";
 import { TW_COMPANIES } from "./markets/tw/companies.js";
@@ -20,6 +22,8 @@ export const DIRECTORY_MARKETS = [
   "JP",
   "NL",
   "TW",
+  "IN",
+  "KR",
 ] as const;
 export type DirectoryMarket = (typeof DIRECTORY_MARKETS)[number];
 
@@ -34,6 +38,8 @@ export interface DirectoryEntry {
   country: string;
   /** Company name. */
   name: string;
+  /** Native-language company name when known (for example Korean). */
+  local_name?: string;
   /** Canonical company id used by the market adapter. */
   company_id: string;
 }
@@ -150,6 +156,37 @@ function buildDirectory(): DirectoryEntry[] {
       company_id: ticker,
     });
   }
+  // India: the NSE symbol and the BSE code are two listings of one company.
+  // Both entries share the ISIN as company_id, so they link to one company.
+  for (const [symbol, item] of Object.entries(IN_COMPANIES)) {
+    entries.push({
+      ticker: symbol,
+      market: "IN",
+      exchange: "National Stock Exchange of India",
+      country: "IN",
+      name: item.name,
+      company_id: item.isin,
+    });
+    entries.push({
+      ticker: item.bse,
+      market: "IN",
+      exchange: "BSE",
+      country: "IN",
+      name: item.name,
+      company_id: item.isin,
+    });
+  }
+  for (const [ticker, item] of Object.entries(KR_COMPANIES)) {
+    entries.push({
+      ticker,
+      market: "KR",
+      exchange: item.exchange,
+      country: "KR",
+      name: item.name,
+      local_name: item.nameKr,
+      company_id: ticker,
+    });
+  }
 
   return entries.sort(
     (a, b) =>
@@ -229,7 +266,7 @@ export function listTickersByMarket(): Record<DirectoryMarket, DirectoryEntry[]>
 }
 
 export interface SearchOptions {
-  /** Limit to one market code (US, UK, CA, EU, NO, BR, JP, NL, TW). */
+  /** Limit to one market code (US, UK, CA, EU, NO, BR, JP, NL, TW, IN, KR). */
   market?: string;
   /** Maximum results. Default 25. */
   limit?: number;
@@ -296,4 +333,6 @@ export const FUNDAMENTALS_DIRECTORY_MARKETS: readonly Market[] = [
   "BR",
   "JP",
   "NL",
+  "IN",
+  "KR",
 ];

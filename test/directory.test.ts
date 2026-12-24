@@ -41,6 +41,22 @@ test("directory lookup finds companies by ticker and by company name", () => {
   assert.equal(toyota?.market, "JP");
   assert.equal(toyota?.company_id, "E02144");
 
+  // India: NSE symbol and BSE code share the ISIN as company_id.
+  const relianceNse = lookupCompany("RELIANCE", { market: "IN" });
+  assert.equal(relianceNse?.exchange, "National Stock Exchange of India");
+  assert.equal(relianceNse?.company_id, "INE002A01018");
+  const relianceBse = lookupCompany("500325", { market: "IN" });
+  assert.equal(relianceBse?.exchange, "BSE");
+  assert.equal(relianceBse?.company_id, "INE002A01018");
+
+  // Korea: 6-digit code with English name and Korean local name.
+  const samsung = lookupCompany("005930", { market: "KR" });
+  assert.equal(samsung?.market, "KR");
+  assert.equal(samsung?.exchange, "KRX KOSPI Market");
+  assert.equal(samsung?.name, "Samsung Electronics Co., Ltd.");
+  assert.equal(samsung?.local_name, "삼성전자(주)");
+  assert.equal(samsung?.company_id, "005930");
+
   // Canonical id lookup also works.
   assert.equal(lookupCompany("724500Y6DUVHQD6OXN27")?.ticker, "ASML");
   assert.equal(lookupCompany("923609016")?.ticker, "EQNR");
@@ -90,6 +106,14 @@ test("directory lists all tickers per market for every covered market", () => {
   const jp = listMarketTickers("jp");
   assert.ok(jp.some((entry) => entry.ticker === "7203"));
   assert.ok(jp.every((entry) => entry.exchange === "Tokyo Stock Exchange"));
+  const kr = listMarketTickers("KR");
+  assert.ok(kr.some((entry) => entry.ticker === "005930"));
+  assert.ok(kr.some((entry) => entry.exchange === "KRX KOSDAQ Market"));
+  assert.ok(kr.every((entry) => /^\d{6}$/.test(entry.ticker)));
+  assert.ok(kr.every((entry) => entry.country === "KR" && entry.local_name));
+  const ind = listMarketTickers("IN");
+  assert.ok(ind.some((entry) => entry.ticker === "RELIANCE"));
+  assert.ok(ind.some((entry) => entry.ticker === "500325"));
   assert.throws(() => listMarketTickers(""), /Market is required/);
   assert.throws(() => listMarketTickers("ZZ"), /Unsupported directory market/);
   assert.equal(

@@ -2,7 +2,11 @@ import { fetchBrFundamentals } from "./markets/br/fetcher.js";
 import { BR_METRIC_ACCOUNTS } from "./markets/br/metricMap.js";
 import { fetchCaFundamentals } from "./markets/ca/fetcher.js";
 import { fetchEuFundamentals } from "./markets/eu/fetcher.js";
+import { fetchInFundamentals } from "./markets/in/fetcher.js";
+import { IN_METRIC_TAGS } from "./markets/in/metricMap.js";
 import { fetchJpFundamentals } from "./markets/jp/fetcher.js";
+import { fetchKrFundamentals } from "./markets/kr/fetcher.js";
+import { KR_METRIC_ACCOUNTS } from "./markets/kr/metricMap.js";
 import { JP_METRIC_TAGS } from "./markets/jp/metricMap.js";
 import { fetchNlFundamentals } from "./markets/nl/fetcher.js";
 import { NL_METRIC_FIELDS } from "./markets/nl/fetcher.js";
@@ -66,6 +70,33 @@ export {
   JP_FLOW_METRICS,
   JP_METRIC_TAGS,
 } from "./markets/jp/metricMap.js";
+export {
+  IN_COMPANIES,
+  resolveInCompany,
+  type InCompany,
+} from "./markets/in/companies.js";
+export {
+  IN_NO_FREE_SOURCE_NOTE,
+  fetchInFundamentals,
+} from "./markets/in/fetcher.js";
+export { IN_METRIC_TAGS } from "./markets/in/metricMap.js";
+export { KR_COMPANIES } from "./markets/kr/companies.js";
+export {
+  KR_DART_BASE,
+  KR_SOURCE,
+  extractKrFundamentals,
+  fetchKrFundamentals,
+  parseKrCorpCodes,
+  resolveKrCompany,
+  type KrAccountRow,
+  type KrCorpEntry,
+  type KrStatementResponse,
+} from "./markets/kr/fetcher.js";
+export {
+  KR_FLOW_METRICS,
+  KR_METRIC_ACCOUNTS,
+  type KrAccountRule,
+} from "./markets/kr/metricMap.js";
 export { NL_COMPANIES } from "./markets/nl/companies.js";
 export {
   NL_KVK_BASE,
@@ -148,7 +179,7 @@ export { ECB_FX_SOURCE, getFxRate, parseEcbCsv, type EcbObservation } from "./fx
  */
 export interface MarketAdapter {
   fetch: (id: string, options?: FundamentalsOptions) => Promise<Fundamental[]>;
-  metricTags: Record<MetricName, readonly string[]>;
+  metricTags: Record<MetricName, readonly unknown[]>;
 }
 
 export const MARKETS: Record<Market, MarketAdapter> = {
@@ -160,6 +191,8 @@ export const MARKETS: Record<Market, MarketAdapter> = {
   BR: { fetch: fetchBrFundamentals, metricTags: BR_METRIC_ACCOUNTS },
   JP: { fetch: fetchJpFundamentals, metricTags: JP_METRIC_TAGS },
   NL: { fetch: fetchNlFundamentals, metricTags: NL_METRIC_FIELDS },
+  IN: { fetch: fetchInFundamentals, metricTags: IN_METRIC_TAGS },
+  KR: { fetch: fetchKrFundamentals, metricTags: KR_METRIC_ACCOUNTS },
 };
 
 /** True when the market has an adapter. */
@@ -170,7 +203,7 @@ export function isSupportedMarket(market: string): market is Market {
 /**
  * Return the unified annual fundamentals for a company.
  *
- * @param market "US", "UK", "NO", "EU", "CA", "BR", "JP" or "NL"
+ * @param market "US", "UK", "NO", "EU", "CA", "BR", "JP", "NL", "IN" or "KR"
  * @param id US ticker or CIK (for example "AAPL" or "0000320193");
  *           UK ticker (for example "TSCO") or Companies House number
  *           (for example "00445790");
@@ -181,7 +214,12 @@ export function isSupportedMarket(market: string): market is Market {
  *           Brazilian ticker (for example "PETR4") or 14-digit CNPJ;
  *           Japanese ticker (for example "7203"), 5-digit securities code or
  *           EDINET code (for example "E02144");
- *           Dutch ticker (for example "ASML") or 8-digit KVK number.
+ *           Dutch ticker (for example "ASML") or 8-digit KVK number;
+ *           Indian NSE symbol (for example "RELIANCE"), BSE scrip code
+ *           (for example "500325") or ISIN (for example "INE002A01018") —
+ *           returns no rows: India has no free official results source;
+ *           Korean 6-digit KRX stock code (for example "005930") or 8-digit
+ *           DART corp code (for example "00126380").
  */
 export async function getFundamentals(
   market: string,

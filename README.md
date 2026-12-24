@@ -10,6 +10,8 @@ Turns public filings and official open data into one schema. It reads:
 - **Brazil (`BR`)**: CVM open data DFP annual statements from the yearly CSV/ZIP archive (no API key; ODbL).
 - **Japan (`JP`)**: EDINET API v2 annual securities reports (XBRL-to-CSV, PDL 1.0; needs a free `EDINET_API_KEY`).
 - **Netherlands (`NL`)**: KVK open financial statements dataset, adopted XBRL filings mapped to fields (no API key; CC BY 4.0; limited coverage).
+- **Korea (`KR`)**: OpenDART (Financial Supervisory Service) annual financial statements for KRX KOSPI and KOSDAQ listed companies (needs a free `DART_API_KEY`). Directory entries carry the 6-digit code, the English name and the Korean name.
+- **India (`IN`)**: NSE and BSE listed-company directory and company profile (NSE symbol, BSE code and ISIN linked as one company). No fundamentals rows: no free official source for Indian listed-company results allows commercial display and storage, so every metric shows "No data".
 - **Taiwan prices and dividends (`TW`)**: TWSE OpenAPI (no API key).
 - **FX**: ECB euro foreign exchange reference rates (no API key).
 - **Company and ticker directory**: a searchable list of tickers and companies across every covered market, with exchange, country, name and canonical id.
@@ -21,7 +23,7 @@ MIT licence. No keys or secrets are stored in this repository.
 ## Install
 
 ```bash
-npm install github:jasonplumb/onstack-qualo-fundamentals#v1.3.0
+npm install github:onstack-ventures/qualo-fundamentals#v1.4.0
 ```
 
 The package builds itself on install (`prepare` script) and also ships its built `dist/src` files at the tag.
@@ -33,10 +35,16 @@ The package builds itself on install (`prepare` script) and also ships its built
 | `SEC_USER_AGENT` | US and CA adapters | User-Agent header with a contact email, for example `Qualo Fundamentals you@example.com`. The SEC asks for this so it can reach you. |
 | `COMPANIES_HOUSE_API_KEY` | UK adapter | Free key from <https://developer.company-information.service.gov.uk/>. Sent as HTTP Basic auth (key as username, empty password). |
 | `EDINET_API_KEY` | JP adapter | Free EDINET API key from the FSA EDINET site (<https://disclosure2dl.edinet-fsa.go.jp/>). Register an EDINET account, then copy the API key shown on the site. Sent as the `Subscription-Key` query parameter. |
+| `DART_API_KEY` | KR adapter | Free OpenDART API key from the Financial Supervisory Service (<https://opendart.fss.or.kr/intro/main.do>). Sent as the `crtfc_key` query parameter. |
 
 When a variable is missing, `getFundamentals` throws a `MissingEnvError` with code `MISSING_ENV` and the variable name. Callers can show a clear message instead of failing the page.
 
-`NO`, `EU`, `BR`, `NL`, `TW` prices and dividends, FX, and the company directory need **no key**.
+`NO`, `EU`, `BR`, `NL`, `IN`, `TW` prices and dividends, FX, and the company directory need **no key**.
+
+## TODO (Jay): API keys to add
+
+- `EDINET_API_KEY` (Japan): https://api.edinet-fsa.go.jp/api/auth/index.aspx?mode=1 (free; allow popups for api.edinet-fsa.go.jp; docs https://disclosure2dl.edinet-fsa.go.jp/guide/static/disclosure/WZEK0110.html)
+- `DART_API_KEY` (Korea): https://opendart.fss.or.kr/intro/main.do (free email sign-up; English portal https://engopendart.fss.or.kr/intro/main.do)
 
 ## Usage
 
@@ -64,11 +72,18 @@ const toyota = await getFundamentals("JP", "7203");
 const byEdinet = await getFundamentals("JP", "E02144");
 // Netherlands: ticker or 8-digit KVK number:
 const asmlNl = await getFundamentals("NL", "ASML");
+// Korea: 6-digit KRX code or 8-digit DART corp code (needs DART_API_KEY):
+const samsung = await getFundamentals("KR", "005930");
+const byCorpCode = await getFundamentals("KR", "00126380");
+// India: NSE symbol, BSE code or ISIN. Returns [] (No data) by design:
+const reliance = await getFundamentals("IN", "RELIANCE");
+const relianceBse = await getFundamentals("IN", "500325");
 ```
 
 Optional keys in `FundamentalsOptions` (besides `revalidate` and `fetch`):
-`fiscalYear` picks a CVM DFP archive year for `BR`; `filingDateFrom` and
-`filingDateTo` set the EDINET filing-date scan window for `JP` (ISO dates).
+`fiscalYear` picks a CVM DFP archive year for `BR` or a DART business year
+for `KR`; `filingDateFrom` and `filingDateTo` set the EDINET filing-date scan
+window for `JP` (ISO dates).
 
 In Next.js server code, pass a cache window so fetches use the Next data cache:
 
@@ -119,10 +134,14 @@ listTickersByMarket();          // { US: [...], UK: [...], NO: [...], ... }
 ```
 
 Every `DirectoryEntry` has: `ticker`, `market` (`US`, `UK`, `CA`, `EU`, `NO`,
-`BR`, `JP`, `NL`, `TW`), `exchange`, `country` (ISO code), `name` and
-`company_id` (the adapter's canonical id: `CIK...`, Companies House number,
-LEI, organisation number, CNPJ digits, EDINET code, KVK number or TWSE
-code). Search ignores case and diacritics. Exact ticker matches come first,
+`BR`, `JP`, `NL`, `TW`, `IN`, `KR`), `exchange`, `country` (ISO code), `name`,
+`local_name` (native-language name when known, for example the Korean name;
+optional) and `company_id` (the adapter's canonical id: `CIK...`, Companies
+House number, LEI, organisation number, CNPJ digits, EDINET code, KVK
+number, TWSE code, ISIN for India, or 6-digit KRX code for Korea). For India,
+the NSE symbol (for example `RELIANCE`) and the BSE code (for example
+`500325`) are two directory entries with the same ISIN `company_id`, so they
+link as one company on two exchanges. Search ignores case and diacritics. Exact ticker matches come first,
 then ticker prefixes, then company-name matches. A ticker can occur in more
 than one market (for example `ASML` in `EU` and `NL`); pass `market` to limit
 the result. The directory is built from the per-market starter mappings, so
@@ -162,6 +181,10 @@ qualo-fundamentals JP 7203
 qualo-fundamentals JP E02144
 qualo-fundamentals NL ASML
 qualo-fundamentals NL 17085815
+qualo-fundamentals IN RELIANCE
+qualo-fundamentals IN 500325
+qualo-fundamentals KR 005930
+qualo-fundamentals KR 00126380
 qualo-fundamentals price TW 2330
 qualo-fundamentals dividends TW 2330
 qualo-fundamentals fx EUR USD
@@ -177,10 +200,10 @@ Every row has these fields:
 
 | Field | Description |
 | --- | --- |
-| `company_id` | `CIK##########` for the US and Canada; Companies House company number for the UK (for example `00445790`, `SC095000`); Norwegian organisation number for Norway (for example `923609016`); 20-character LEI for the EU; 14-digit CNPJ for Brazil; EDINET code for Japan (for example `E02144`); 8-digit KVK number for the Netherlands. |
-| `market` | `US`, `UK`, `NO`, `EU`, `CA`, `BR`, `JP` or `NL`. |
+| `company_id` | `CIK##########` for the US and Canada; Companies House company number for the UK (for example `00445790`, `SC095000`); Norwegian organisation number for Norway (for example `923609016`); 20-character LEI for the EU; 14-digit CNPJ for Brazil; EDINET code for Japan (for example `E02144`); 8-digit KVK number for the Netherlands; 8-digit DART corp code for Korea (for example `00126380`). India returns no rows. |
+| `market` | `US`, `UK`, `NO`, `EU`, `CA`, `BR`, `JP`, `NL`, `IN` or `KR`. |
 | `name` | Company name from the register or mapping. |
-| `ticker_or_number` | Ticker when known (`AAPL`, `TSCO`, `EQNR`, `ASML`, `RY`, `PETR4`, `7203`), else the company id. |
+| `ticker_or_number` | Ticker when known (`AAPL`, `TSCO`, `EQNR`, `ASML`, `RY`, `PETR4`, `7203`, `005930`), else the company id. |
 | `metric` | `revenue`, `net_income`, `assets`, `equity`. |
 | `period_start` | ISO date, or `null` for balance sheet instants. |
 | `period_end` | ISO date. |
@@ -188,9 +211,9 @@ Every row has these fields:
 | `value` | Number in the reporting currency (not scaled). |
 | `unit` | ISO currency code (`USD`, `GBP`, `EUR`, ...). |
 | `currency` | ISO currency code (`USD`, `GBP`, `EUR`, ...). |
-| `source` | `SEC XBRL companyfacts`, `SEC XBRL companyfacts (Form 40-F)`, `Companies House iXBRL accounts`, `ESEF XBRL-JSON (FCA/EU filing via filings.xbrl.org)`, `Brønnøysund Register Centre annual accounts`, `CVM open data DFP (Brazil)`, `EDINET API v2 XBRL-to-CSV (Japan FSA)` or `KVK open data jaarrekeningen (CC BY 4.0)`. |
-| `filed_date` | Filing date (`YYYY-MM-DD`), or `null` when the source does not publish one (Norway, and ESEF rows from filings.xbrl.org). |
-| `accession` | SEC accession number, Companies House transaction id, Brreg journal number, ESEF filing id (`fxo_id`), CVM reference date and version, EDINET `docID`, or KVK number and year. |
+| `source` | `SEC XBRL companyfacts`, `SEC XBRL companyfacts (Form 40-F)`, `Companies House iXBRL accounts`, `ESEF XBRL-JSON (FCA/EU filing via filings.xbrl.org)`, `Brønnøysund Register Centre annual accounts`, `CVM open data DFP (Brazil)`, `EDINET API v2 XBRL-to-CSV (Japan FSA)`, `KVK open data jaarrekeningen (CC BY 4.0)` or `DART Open API financial statements (FSS Korea)`. |
+| `filed_date` | Filing date (`YYYY-MM-DD`), or `null` when the source does not publish one (Norway, Brazil, and ESEF rows from filings.xbrl.org). For Korea it is the date in the DART receipt number. |
+| `accession` | SEC accession number, Companies House transaction id, Brreg journal number, ESEF filing id (`fxo_id`), CVM reference date and version, EDINET `docID`, KVK number and year, or the 14-digit DART receipt number (`rcept_no`). |
 
 ## What maps cleanly
 
@@ -303,6 +326,62 @@ Every row has these fields:
 - Starter tickers: `ASML`, `INGA`, `ADYEN`, `HEIA`, `AD`. Any 8-digit KVK
   number also works.
 
+### Korea (`KR`, OpenDART)
+
+- Needs `DART_API_KEY` (free key from OpenDART, Financial Supervisory
+  Service). Reads the annual business report (`reprt_code` 11011) from
+  `fnlttSinglAcntAll.json` for each business year (by default the last three
+  completed years; pass `fiscalYear` for one year).
+- The 8-digit DART `corp_code` is looked up from the OpenDART `corpCode.xml`
+  list (cached in memory for the fetch function) for a 6-digit KRX code, or
+  passed directly as an 8-digit id.
+- Consolidated statements (`fs_div` CFS) are read first; separate statements
+  (`fs_div` OFS) fill any metric that is still missing. A DART status `013`
+  (no data) skips that year. Status `010`, `011`, `012`, `020` and other
+  errors throw `UpstreamError`.
+- `revenue`: account `매출액` (with `ifrs-full_Revenue`), then `수익(매출액)`,
+  `영업수익`, then the IFRS/DART revenue account IDs.
+- `net_income`: `당기순이익` (with `ifrs-full_ProfitLoss`), then `당기순이익(손실)`,
+  `순이익`, the `ifrs-full_ProfitLoss` ID, then net income attributable to
+  owners of the parent.
+- `assets`: `자산총계` (`ifrs-full_Assets`).
+- `equity`: `자본총계` (`ifrs-full_Equity`), then `지배기업의 소유주지분`.
+- Income statement rows (`sj_div` IS) win over the statement of comprehensive
+  income (CIS). Balance-sheet rows (`BS`) are used for `assets` and `equity`.
+  Only the current column (`thstrm_amount`) is used. A missing or `-` amount
+  is skipped, never turned into zero. Values are in KRW unless the row names
+  another currency.
+- `period_end` is assumed to be 31 December of the business year; a company
+  with a different fiscal year end needs a check against the original filing.
+- Starter tickers: `005930`, `000660`, `373220`, `207940`, `005380`, `000270`,
+  `068270`, `035420`, `035720`, `051910`, `006400`, `005490`, `105560`,
+  `055550`, `086790`, `316140`, `015760`, `033780`, `032830`, `017670`,
+  `030200`, `034730`, `003670`, `012330`, `009150`, `018260`, `247540`,
+  `196170`, `028300`. Directory entries carry the 6-digit code, the English
+  name and the Korean name (`local_name`).
+
+### India (`IN`, NSE and BSE directory; no fundamentals rows)
+
+- Starter companies: `RELIANCE`, `TCS`, `HDFCBANK`, `INFY`, `ICICIBANK`,
+  `SBIN`, `BHARTIARTL`, `ITC`, `HINDUNILVR`, `LT`, `MARUTI`, `ASIANPAINT`,
+  `AXISBANK`, `KOTAKBANK`, `SUNPHARMA`, `BAJFINANCE`, `WIPRO`, `TITAN`,
+  `ONGC`, `NTPC`, `POWERGRID`, `COALINDIA`, `HCLTECH`, `NESTLEIND`,
+  `ULTRACEMCO`, `ADANIENT`. Symbols, BSE codes and ISINs were checked against
+  the NSE listed-company list and the BSE scrip master in December 2026.
+- Each company has two directory entries that share the ISIN as `company_id`:
+  the NSE symbol on `National Stock Exchange of India` and the BSE scrip code
+  on `BSE`. They link as one company on two exchanges.
+- `getFundamentals("IN", id)` accepts the NSE symbol, the BSE code or the
+  ISIN and returns `[]` ("No data"). No figure is guessed or stubbed.
+- **Why no figures:** no free official source for Indian listed-company
+  results allows commercial display and storage. NSE corporate data
+  (fundamentals and results) is licensed by NSE Data & Analytics at a yearly
+  fee; BSE corporate data is sold under a licence with KYC and product fees,
+  and redistribution is priced; exchange website endpoints are not a
+  documented public API and are not licensed for automated reuse (this package
+  does not scrape them); MCA21 filed financial statements are paid documents.
+  A licence from NSE Data & Analytics or BSE is the path to figures.
+
 ### Norway (Brreg annual accounts)
 
 - Reads the company's annual accounts from Regnskapsregisteret and its name from Enhetsregisteret.
@@ -324,9 +403,9 @@ Every row has these fields:
 | United Kingdom | Trading 212, Capital.com, IG, Saxo, OANDA, eToro, Freedom, Indexa | `UK` | Built (Companies House iXBRL, ESEF fallback for PDF-only groups). |
 | EU and EEA (AT, BE, BG, HR, CY, CZ, DK, EE, FI, FR, GR, HU, IE, IT, LV, LT, LU, MT, NL, PL, PT, RO, SK, SI, ES, SE) | Trading 212, Capital.com, IG, Saxo, OANDA, eToro, comdirect, Freedom, Directa, TradeVille, CS, etc. | `EU` (ESEF); `NO` (Brreg); `NL` (KVK) | Built for listed IFRS reporters in the filings.xbrl.org ESEF index. Starter ticker set only. Netherlands also has a KVK open-data adapter (limited coverage). Germany, Austria, Czechia and Poland listed groups are covered through `EU` (ESEF). |
 | Norway | Saxo, eToro, IG, OANDA | `NO` | Built (Brreg). |
-| India | Zerodha, Upstox, Groww, Angel One, Kotak, ICICI Direct, Fyers, Dhan, and others | — | **Blocked.** NSE/BSE corporate results are sold under licence; no free self-serve API with commercial display rights. |
+| India | Zerodha, Upstox, Groww, Angel One, Kotak, ICICI Direct, Fyers, Dhan, and others | `IN` | Directory and company profile built (NSE symbol and BSE code per company, linked by ISIN). **No fundamentals:** NSE/BSE corporate results are sold under licence; no free self-serve API with commercial display rights. |
 | Japan | Kabu, Rakuten, Bitflyer (crypto) | `JP` | Built (EDINET API v2, PDL 1.0; needs free `EDINET_API_KEY`). JPX prices are licensed. |
-| Korea | KIS, Kiwoom, KB, NH, Meritz, Yuanta KR, Toss | — | Blocked for now: OpenDART terms do not clearly grant commercial display and storage. |
+| Korea | KIS, Kiwoom, KB, NH, Meritz, Yuanta KR, Toss | `KR` | Built (OpenDART annual statements; needs free `DART_API_KEY`). KRX prices are licensed. OpenDART terms do not clearly grant commercial redistribution; re-check before commercial display. |
 | Taiwan | uSMART, KGI, Sinopac, Fubon, Yuanta, E.SUN, Taishin | `TW` prices/dividends | Built for prices and dividends. Financial statements endpoint is latest quarter only. |
 | Thailand, Vietnam, Singapore, Malaysia, Indonesia, Philippines, Hong Kong | InnovestX/Settrade, SSI, TCBS, DNSE, POEMS, Futu, Tiger, Longbridge, Gotrade | — | No free official API with commercial display rights verified. Thailand SEC Open Data and Singapore ACRA need a closer terms/schema check; Philippines SEC AFS API is uncertain. |
 | Brazil, Mexico, Argentina, Chile, Colombia, Peru | Clear (XP), IOL, PPI, Futura, Newton, Creditas | `BR` | Built (CVM DFP open data, ODbL). Mexico/Chile/Colombia/Peru/Argentina have no verified free source. |
@@ -344,7 +423,8 @@ Every row has these fields:
 - **Restatements.** When a later filing restates a period, the later `filed_date` wins.
 - **ESEF index limits.** filings.xbrl.org is not the regulator and is not complete. It may lag months behind filing and may not have every company. `filed_date` is `null` for ESEF rows. The source terms say "no restrictions at present"; re-check them before relying on the data.
 - **Canada coverage.** Only companies that file Form 40-F with the SEC. Canadian companies that use only SEDAR+ are not covered.
-- **India.** No qualifying free source under our rules. NSE corporate data is licensed and BSE corporate data is sold with KYC and a fee. Do not scrape the exchange websites.
+- **India.** No qualifying free fundamentals source under our rules. NSE corporate data is licensed and BSE corporate data is sold with KYC and a fee. Do not scrape the exchange websites. The package ships the NSE/BSE company directory entries and returns `[]` (No data) for every metric.
+- **Korea fiscal year end and currency.** DART business years are taken as calendar years (`period_end` 31 December). Most KRX companies use 31 December; a company with another year end needs a check against the original filing. `equity` uses `자본총계` (total equity including non-controlling interests). The DART corp code list download (about 4 MB ZIP) happens once per fetch function and key.
 - **Japan EDINET lookup.** The document list API is date-keyed only, so the first lookup scans up to about 46 dates in the expected filing window (about 16 seconds at 350 ms per request). Document lists are cached in memory per date, and callers should use `revalidate` or pass `filingDateFrom` / `filingDateTo` when the filing date is known. Coverage is limited to the starter ticker map or an explicit securities/EDINET code.
 - **Brazil archive size.** Each yearly CVM DFP ZIP is about 13 MB, and the default lookup reads the current and previous years. Use the Next data cache and avoid calling it on every request. Only annual DFP rows are returned; quarterly ITR is not used.
 - **Netherlands coverage.** The KVK open dataset includes only adopted XBRL annual accounts, not every listed company, and some filings lack a revenue field. KVK rate limits are tight (1 request per minute per IP, 150 per 5 minutes shared).
@@ -368,6 +448,8 @@ Every row has these fields:
 - **CVM (Brazil)**: Open Data Commons Open Database License (ODbL). Cite CVM as the source; derivative databases must be shared alike.
 - **EDINET (Japan FSA)**: Public Data Licence 1.0 (PDL 1.0). Credit the source and note that figures were selected and mapped to the package schema.
 - **KVK (Netherlands)**: CC BY 4.0. Credit KVK.
+- **OpenDART (Korea, Financial Supervisory Service)**: free Open API with a free key; credit the FSS OpenDART. OpenDART terms do not clearly state commercial redistribution and display rights; re-check the terms at <https://opendart.fss.or.kr/intro/main.do> before commercial display.
+- **India (NSE/BSE directory)**: company names, NSE symbols, BSE codes and ISINs as published by the exchanges; no exchange data feed is redistributed. No financial figures are included.
 - **Company directory**: built from the public mapping lists shipped in this package; no third-party directory data.
 
 ## Add a new market
@@ -412,8 +494,10 @@ QUALO_SKIP_LIVE=1 npm test
 - The live EU ESEF test is opt-in (`QUALO_LIVE_ESEF=1`) because filings.xbrl.org can be slow.
 - Japan (`JP`) tests run against mocked EDINET responses; a live run needs `EDINET_API_KEY`. Without the environment variable the live-call test reports as skipped because the mock test sets its own key.
 - Brazil (`BR`) is verified live against CVM (PETR4 FY2025) and has mocked tests for archive parsing. Netherlands (`NL`) is tested with mocked KVK JSON because the KVK open dataset has tight shared limits.
+- Korea (`KR`) has offline tests for account mapping, statement selection, corp code XML parsing, missing-key handling and mocked DART responses; the live test for Samsung Electronics (`005930`) runs when `DART_API_KEY` is set and `QUALO_SKIP_LIVE` is not `1`.
+- India (`IN`) has offline tests for NSE/BSE resolution, directory linking by ISIN and the empty (No data) fundamentals result.
 - Without the environment variable, the US, CA and UK live tests report as skipped; the offline tests still pass.
 
 ## Versioning
 
-`v1.0.0` was the first release (US and UK fundamentals). `v1.1.0` adds Norway fundamentals, TWSE prices and dividends, and ECB FX rates. `v1.2.0` fixes UK group-account mapping (Consolidated dimension, 52/53-week years, EUR, PDF-only fallback via ESEF) and adds EU (ESEF) and Canada (SEC 40-F) fundamentals. `v1.3.0` adds Brazil (`BR`, CVM DFP), Japan (`JP`, EDINET API v2 with `EDINET_API_KEY`) and Netherlands (`NL`, KVK open jaarrekeningen) fundamentals, the searchable company and ticker directory exports, and new `FundamentalsOptions` fields (`fiscalYear`, `filingDateFrom`, `filingDateTo`). Tags are semver: `vMAJOR.MINOR.PATCH`. This package is not published to npm; Qualo installs it by GitHub tag.
+`v1.0.0` was the first release (US and UK fundamentals). `v1.1.0` adds Norway fundamentals, TWSE prices and dividends, and ECB FX rates. `v1.2.0` fixes UK group-account mapping (Consolidated dimension, 52/53-week years, EUR, PDF-only fallback via ESEF) and adds EU (ESEF) and Canada (SEC 40-F) fundamentals. `v1.3.0` adds Brazil (`BR`, CVM DFP), Japan (`JP`, EDINET API v2 with `EDINET_API_KEY`) and Netherlands (`NL`, KVK open jaarrekeningen) fundamentals, the searchable company and ticker directory exports, and new `FundamentalsOptions` fields (`fiscalYear`, `filingDateFrom`, `filingDateTo`). `v1.4.0` adds Korea (`KR`, OpenDART annual financial statements with `DART_API_KEY`) and India (`IN`, NSE and BSE directory entries linked by ISIN, company profile, no fundamentals rows because no free official results source allows commercial display), plus `local_name` on Korean directory entries. Tags are semver: `vMAJOR.MINOR.PATCH`. This package is not published to npm; Qualo installs it by GitHub tag from `onstack-ventures/qualo-fundamentals`.

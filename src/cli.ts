@@ -38,6 +38,10 @@ function usage(): void {
       "  qualo-fundamentals JP E02144",
       "  qualo-fundamentals NL ASML",
       "  qualo-fundamentals NL 17085815",
+      "  qualo-fundamentals IN RELIANCE",
+      "  qualo-fundamentals IN 500325",
+      "  qualo-fundamentals KR 005930",
+      "  qualo-fundamentals KR 00126380",
       "  qualo-fundamentals price TW 2330",
       "  qualo-fundamentals dividends TW 2330",
       "  qualo-fundamentals fx EUR USD",
@@ -48,7 +52,9 @@ function usage(): void {
       "  SEC_USER_AGENT           Required for US and CA. Must carry a contact email.",
       "  COMPANIES_HOUSE_API_KEY  Required for UK. Free key from Companies House.",
       "  EDINET_API_KEY           Required for JP. Free key from the FSA EDINET site.",
-      "  (NO, EU, BR, NL, TW and FX need no key.)",
+      "  DART_API_KEY             Required for KR. Free key from OpenDART (opendart.fss.or.kr).",
+      "  (NO, EU, BR, NL, IN, TW and FX need no key.",
+      "  IN returns no results rows: no free official results source.)",
     ].join("\n"),
   );
 }

@@ -273,6 +273,32 @@ test("JP fetch needs EDINET_API_KEY", async () => {
   }
 });
 
+test("JP fetch reports an EDINET error body for an invalid key", async () => {
+  const original = process.env.EDINET_API_KEY;
+  process.env.EDINET_API_KEY = "bad-key";
+  try {
+    await assert.rejects(
+      getFundamentals("JP", "7203", {
+        filingDateFrom: "2026-06-18",
+        filingDateTo: "2026-06-18",
+        fetch: (async () =>
+          new Response(
+            JSON.stringify({
+              StatusCode: 401,
+              message:
+                "Access denied due to invalid subscription key.Make sure to provide a valid key for an active subscription.",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          )) as typeof fetch,
+      }),
+      /EDINET rejected the document list request \(status 401\).*Check EDINET_API_KEY/,
+    );
+  } finally {
+    if (original === undefined) delete process.env.EDINET_API_KEY;
+    else process.env.EDINET_API_KEY = original;
+  }
+});
+
 test("JP fetch scans the mocked EDINET list and reads the CSV ZIP", async () => {
   const original = process.env.EDINET_API_KEY;
   process.env.EDINET_API_KEY = "test-key";

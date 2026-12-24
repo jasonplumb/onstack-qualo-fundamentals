@@ -408,7 +408,18 @@ async function edinetList(
       response.status,
     );
   }
-  const data = (await response.json()) as JpDocumentList;
+  const data = (await response.json()) as JpDocumentList & {
+    StatusCode?: number;
+    message?: string;
+  };
+  // EDINET returns HTTP 200 with a JSON error body for a bad subscription key
+  // ({"StatusCode": 401, "message": "Access denied due to invalid subscription key..."}).
+  if (typeof data?.StatusCode === "number" && data.StatusCode !== 200) {
+    throw new UpstreamError(
+      `EDINET rejected the document list request (status ${data.StatusCode}): ${data.message ?? "no message"}. Check EDINET_API_KEY.`,
+      data.StatusCode,
+    );
+  }
   const results = Array.isArray(data?.results) ? data.results : [];
   cache.set(cacheKey, results);
   return results;

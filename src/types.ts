@@ -1,6 +1,16 @@
 /** Shared metric schema for every market adapter. */
 
-export type Market = "US" | "UK" | "NO" | "EU" | "CA" | "BR" | "JP" | "NL";
+export type Market =
+  | "US"
+  | "UK"
+  | "NO"
+  | "EU"
+  | "CA"
+  | "BR"
+  | "JP"
+  | "NL"
+  | "IN"
+  | "KR";
 
 export const METRICS = ["revenue", "net_income", "assets", "equity"] as const;
 export type MetricName = (typeof METRICS)[number];
@@ -9,7 +19,8 @@ export type MetricName = (typeof METRICS)[number];
  * One reported figure in the unified schema.
  *
  * - `company_id` is the market's stable company key: `CIK0000320193` for the
- *   US, the Companies House company number for the UK (for example `00445790`).
+ *   US, the Companies House company number for the UK (for example `00445790`),
+ *   the ISO 3166-1 country prefix for Korea's DART `corp_code` (8 digits).
  * - `ticker_or_number` is the ticker when known (`AAPL`, `TSCO`), else the
  *   company number.
  * - `period_start` is null for instant (balance sheet) figures.
