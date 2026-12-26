@@ -20,4 +20,8 @@ export const IN_METRIC_TAGS: Record<MetricName, readonly string[]> = {
   net_income: [],
   assets: [],
   equity: [],
+  diluted_eps: [],
+  diluted_eps_ttm: [],
+  shares_outstanding: [],
+  weighted_average_shares: [],
 };

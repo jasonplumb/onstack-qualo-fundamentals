@@ -12,7 +12,16 @@ export type Market =
   | "IN"
   | "KR";
 
-export const METRICS = ["revenue", "net_income", "assets", "equity"] as const;
+export const METRICS = [
+  "revenue",
+  "net_income",
+  "assets",
+  "equity",
+  "diluted_eps",
+  "diluted_eps_ttm",
+  "shares_outstanding",
+  "weighted_average_shares",
+] as const;
 export type MetricName = (typeof METRICS)[number];
 
 /**
@@ -25,6 +34,9 @@ export type MetricName = (typeof METRICS)[number];
  *   company number.
  * - `period_start` is null for instant (balance sheet) figures.
  * - `unit` and `currency` are ISO codes such as `USD` and `GBP`.
+ *   For per-share metrics, `unit` is the currency plus `/shares` (for example
+ *   `USD/shares`) and `currency` is the reporting currency. For share counts,
+ *   `unit` is `shares` and `currency` is the reporting currency.
  * - `source` names the register: `SEC XBRL companyfacts` or
  *   `Companies House iXBRL accounts`.
  * - `filed_date` is the filing date and `accession` is the filing identifier

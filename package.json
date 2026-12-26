@@ -1,7 +1,7 @@
 {
   "name": "@onstack/qualo-fundamentals",
-  "version": "1.4.0",
-  "description": "Turns public company filings and official open data (SEC XBRL, Companies House iXBRL, ESEF XBRL-JSON, Brreg annual accounts, CVM DFP, EDINET, KVK jaarrekeningen, DART Open API, NSE/BSE directory, TWSE prices and dividends, ECB FX) into one schema, with a searchable company and ticker directory.",
+  "version": "1.5.0",
+  "description": "Turns public company filings and official open data (SEC XBRL, Companies House iXBRL, ESEF XBRL-JSON, Brreg annual accounts, CVM DFP, EDINET, KVK jaarrekeningen, DART Open API, NSE/BSE directory, TWSE prices and dividends, ECB FX) into one schema, including diluted EPS and share counts where the official source publishes them, with a searchable company and ticker directory.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/src/index.js",

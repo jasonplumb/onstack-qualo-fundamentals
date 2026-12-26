@@ -7,6 +7,9 @@ import type { MetricName } from "../../types.js";
  *
  * `sumDriftsinntekter` is total operating income. `salgsinntekter` is sales
  * revenue and is used only when total operating income is absent.
+ *
+ * The standard Brreg accounts JSON has no earnings-per-share or share-count
+ * fields, so those metrics stay empty (No data).
  */
 export const NO_METRIC_FIELDS: Record<MetricName, readonly string[]> = {
   revenue: [
@@ -16,6 +19,10 @@ export const NO_METRIC_FIELDS: Record<MetricName, readonly string[]> = {
   net_income: ["resultatregnskapResultat.aarsresultat"],
   assets: ["eiendeler.sumEiendeler"],
   equity: ["egenkapitalGjeld.egenkapital.sumEgenkapital"],
+  diluted_eps: [],
+  diluted_eps_ttm: [],
+  shares_outstanding: [],
+  weighted_average_shares: [],
 };
 
 /** Flow metrics use the accounting period; the rest are instant figures. */

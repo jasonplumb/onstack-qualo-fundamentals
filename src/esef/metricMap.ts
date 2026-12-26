@@ -24,9 +24,25 @@ export const ESEF_METRIC_TAGS: Record<MetricName, readonly string[]> = {
     "EquityAttributableToOwnersOfParent",
     "NetAssetsLiabilities",
   ],
+  diluted_eps: [
+    "EarningsPerShareDiluted",
+    "EarningsPerShareBasicAndDiluted",
+    "DilutedEarningsLossPerShare",
+  ],
+  diluted_eps_ttm: [],
+  shares_outstanding: [
+    "NumberOfSharesOutstanding",
+    "NumberOrdinarySharesInIssueExcludingTreasuryOwnShares",
+  ],
+  weighted_average_shares: [
+    "WeightedAverageNumberOfDilutedSharesOutstanding",
+    "WeightedAverageNumberOfSharesOutstandingBasic",
+  ],
 };
 
 export const ESEF_FLOW_METRICS: ReadonlySet<MetricName> = new Set([
   "revenue",
   "net_income",
+  "diluted_eps",
+  "weighted_average_shares",
 ]);

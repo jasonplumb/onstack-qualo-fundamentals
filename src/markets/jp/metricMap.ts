@@ -4,6 +4,12 @@ import type { MetricName } from "../../types.js";
  * EDINET XBRL element IDs (with taxonomy prefix) per metric, highest
  * priority first. Covers the management-summary rows (`jpcrp_cor:...Summary`)
  * and the primary statements for JP GAAP (`jppfs_cor`) and IFRS (`jpigp_cor`).
+ *
+ * Japan's summary row for share count is total issued shares
+ * (`TotalNumberOfIssuedSharesSummaryOfBusinessResults`), which includes
+ * treasury shares. The annual report summary has no separate outstanding
+ * share count, so the issued count is returned and no treasury deduction is
+ * guessed.
  */
 export const JP_METRIC_TAGS: Record<MetricName, readonly string[]> = {
   revenue: [
@@ -31,9 +37,22 @@ export const JP_METRIC_TAGS: Record<MetricName, readonly string[]> = {
     "jppfs_cor:NetAssets",
     "jpigp_cor:EquityIFRS",
   ],
+  diluted_eps: [
+    "jpcrp_cor:DilutedEarningsPerShareSummaryOfBusinessResults",
+    "jpcrp_cor:DilutedEarningsLossPerShareIFRSSummaryOfBusinessResults",
+    "jpcrp_cor:DilutedEarningsLossPerShareUSGAAPSummaryOfBusinessResults",
+    "jpcrp_cor:DilutedEarningsLossPerShareJMISSummaryOfBusinessResults",
+  ],
+  diluted_eps_ttm: [],
+  shares_outstanding: [
+    "jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults",
+    "jpcrp_cor:NumberOfIssuedSharesAsOfFiscalYearEndIssuedSharesTotalNumberOfSharesEtc",
+  ],
+  weighted_average_shares: [],
 };
 
 export const JP_FLOW_METRICS: ReadonlySet<MetricName> = new Set([
   "revenue",
   "net_income",
+  "diluted_eps",
 ]);

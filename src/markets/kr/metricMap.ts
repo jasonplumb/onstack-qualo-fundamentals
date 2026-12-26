@@ -15,6 +15,9 @@ export interface KrAccountRule {
  * DART Open API account rules per metric, highest priority first.
  * Korean statements usually carry a Korean account name (`account_nm`) and,
  * for IFRS filers, a standard account ID (`account_id`). Both are matched.
+ *
+ * `shares_outstanding` is not in the financial statements response. It comes
+ * from the `stockTotqySttus` endpoint and is handled in the fetcher.
  */
 export const KR_METRIC_ACCOUNTS: Record<MetricName, readonly KrAccountRule[]> = {
   revenue: [
@@ -45,10 +48,24 @@ export const KR_METRIC_ACCOUNTS: Record<MetricName, readonly KrAccountRule[]> = 
     { id: "ifrs-full_Equity" },
     { name: "지배기업의 소유주지분" },
   ],
+  diluted_eps: [
+    { name: "희석주당이익", id: "ifrs-full_DilutedEarningsLossPerShare" },
+    { name: "희석주당이익(손실)", id: "ifrs-full_DilutedEarningsLossPerShare" },
+    { name: "보통주희석주당이익", id: "ifrs-full_DilutedEarningsLossPerShare" },
+    { name: "희석주당순이익" },
+    { name: "희석주당이익" },
+    { name: "희석주당이익(손실)" },
+    { name: "보통주희석주당이익" },
+    { id: "ifrs-full_DilutedEarningsLossPerShare" },
+  ],
+  diluted_eps_ttm: [],
+  shares_outstanding: [],
+  weighted_average_shares: [],
 };
 
 /** Flow metrics use the income statement; the rest are balance-sheet lines. */
 export const KR_FLOW_METRICS: ReadonlySet<MetricName> = new Set([
   "revenue",
   "net_income",
+  "diluted_eps",
 ]);

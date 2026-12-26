@@ -33,9 +33,28 @@ export const UK_METRIC_TAGS: Record<MetricName, readonly string[]> = {
     "NetAssetsLiabilities",
     "EquityAttributableToOwnersOfParent",
   ],
+  diluted_eps: [
+    "DilutedEarningsLossPerShare",
+    "EarningsPerShareDiluted",
+    "EarningsPerShareBasicAndDiluted",
+    "DilutedEarningsPerShare",
+  ],
+  diluted_eps_ttm: [],
+  shares_outstanding: [
+    "NumberOrdinarySharesInIssueExcludingTreasuryOwnShares",
+    "NumberOfSharesOutstanding",
+    "NumberSharesIssuedFullyPaid",
+    "NumberOfSharesIssuedAndFullyPaid",
+  ],
+  weighted_average_shares: [
+    "WeightedAverageNumberOfDilutedSharesOutstanding",
+    "WeightedAverageNumberOfSharesOutstandingBasic",
+  ],
 };
 
 export const UK_FLOW_METRICS: ReadonlySet<MetricName> = new Set([
   "revenue",
   "net_income",
+  "diluted_eps",
+  "weighted_average_shares",
 ]);

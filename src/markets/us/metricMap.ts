@@ -26,10 +26,22 @@ export const US_METRIC_TAGS: Record<MetricName, readonly string[]> = {
     "StockholdersEquity",
     "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
   ],
+  diluted_eps: [
+    "EarningsPerShareDiluted",
+    "EarningsPerShareBasicAndDiluted",
+  ],
+  diluted_eps_ttm: [],
+  shares_outstanding: ["CommonStockSharesOutstanding"],
+  weighted_average_shares: [
+    "WeightedAverageNumberOfDilutedSharesOutstanding",
+    "WeightedAverageNumberOfSharesOutstandingBasic",
+  ],
 };
 
 /** Flow metrics come from income statement durations; the rest are instants. */
 export const US_FLOW_METRICS: ReadonlySet<MetricName> = new Set([
   "revenue",
   "net_income",
+  "diluted_eps",
+  "weighted_average_shares",
 ]);

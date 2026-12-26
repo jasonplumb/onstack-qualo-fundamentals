@@ -85,12 +85,15 @@ export {
   KR_DART_BASE,
   KR_SOURCE,
   extractKrFundamentals,
+  extractKrShares,
   fetchKrFundamentals,
   parseKrCorpCodes,
   resolveKrCompany,
   type KrAccountRow,
   type KrCorpEntry,
   type KrStatementResponse,
+  type KrStockTotalResponse,
+  type KrStockTotalRow,
 } from "./markets/kr/fetcher.js";
 export {
   KR_FLOW_METRICS,
