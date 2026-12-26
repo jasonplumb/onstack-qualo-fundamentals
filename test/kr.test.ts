@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   extractKrFundamentals,
+  extractKrShares,
   getFundamentals,
   KR_DART_BASE,
   KR_SOURCE,
   parseKrCorpCodes,
   resolveKrCompany,
   type KrAccountRow,
+  type KrStockTotalRow,
 } from "../src/index.js";
 import { buildZip } from "./zipTestHelper.js";
 
@@ -61,6 +63,7 @@ function row(
 const SAMPLE: KrAccountRow[] = [
   row("IS", "손익계산서", "매출액", "300,870,903,000,000", "ifrs-full_Revenue"),
   row("IS", "손익계산서", "당기순이익", "34,451,400,000,000", "ifrs-full_ProfitLoss"),
+  row("IS", "손익계산서", "희석주당이익", "5,000", "ifrs-full_DilutedEarningsLossPerShare"),
   // Equity attributable to owners must lose to total net income.
   row(
     "IS",
@@ -105,7 +108,7 @@ test("KR corp code XML parser reads DART CORPCODE.xml", () => {
   assert.equal(entries[2].stockCode, "");
 });
 
-test("KR extraction maps DART accounts to the four metrics", () => {
+test("KR extraction maps DART accounts to the statement metrics", () => {
   const rows = extractKrFundamentals(SAMPLE, {
     corpCode: "00126380",
     tickerOrNumber: "005930",
@@ -117,7 +120,9 @@ test("KR extraction maps DART accounts to the four metrics", () => {
   assert.equal(find("net_income")?.value, 34_451_400_000_000);
   assert.equal(find("assets")?.value, 566_942_000_000_000);
   assert.equal(find("equity")?.value, 402_153_000_000_000);
-  assert.equal(rows.length, 4);
+  assert.equal(find("diluted_eps")?.value, 5_000);
+  assert.equal(find("diluted_eps")?.unit, "KRW/shares");
+  assert.equal(rows.length, 5);
 
   const revenue = find("revenue");
   assert.deepEqual(
@@ -193,6 +198,54 @@ test("KR extraction falls back to account IDs and skips missing amounts", () => 
   );
 });
 
+test("KR share-count extraction uses the total row and skips missing values", () => {
+  const rows: KrStockTotalRow[] = [
+    { se: "보통주", istc_totqy: "100,000", tesstk_co: "5,000", distb_stock_co: "95,000" },
+    { se: "우선주", istc_totqy: "10,000", tesstk_co: "0", distb_stock_co: "10,000" },
+    { se: "합계", istc_totqy: "110,000", tesstk_co: "5,000", distb_stock_co: "105,000", stlm_dt: "2025-12-31", rcept_no: "20260318000123" },
+    { se: "비고", distb_stock_co: "999" },
+  ];
+  const picked = extractKrShares(rows, {
+    corpCode: "00126380",
+    tickerOrNumber: "005930",
+    fallbackName: "Samsung Electronics Co., Ltd.",
+    businessYear: 2025,
+  });
+  assert.equal(picked.length, 1);
+  assert.equal(picked[0].metric, "shares_outstanding");
+  assert.equal(picked[0].value, 105_000);
+  assert.equal(picked[0].unit, "shares");
+  assert.equal(picked[0].currency, "KRW");
+  assert.equal(picked[0].period_start, null);
+  assert.equal(picked[0].period_end, "2025-12-31");
+  assert.equal(picked[0].filed_date, "2026-03-18");
+
+  // Without a total row, classes are summed and issued minus treasury is used
+  // when the circulating count is absent.
+  const classes = extractKrShares(
+    [
+      { se: "보통주", istc_totqy: "1,000", tesstk_co: "100" },
+      { se: "우선주", istc_totqy: "500", tesstk_co: "0" },
+      { se: "비고", distb_stock_co: "-" },
+    ],
+    {
+      corpCode: "00126380",
+      tickerOrNumber: "005930",
+      businessYear: 2024,
+    },
+  );
+  assert.equal(classes[0].value, 1_400);
+  assert.equal(classes[0].period_end, "2024-12-31");
+  assert.deepEqual(
+    extractKrShares([{ se: "합계", distb_stock_co: "-" }], {
+      corpCode: "00126380",
+      tickerOrNumber: "005930",
+      businessYear: 2025,
+    }),
+    [],
+  );
+});
+
 test("KR fetch needs DART_API_KEY", async () => {
   const original = process.env.DART_API_KEY;
   delete process.env.DART_API_KEY;
@@ -252,11 +305,39 @@ test("KR fetch resolves the corp code and reads mocked DART statements", async (
             { status: 200, headers: { "content-type": "application/json" } },
           );
         }
+        if (url.includes("/stockTotqySttus.json")) {
+          assert.ok(url.includes("crtfc_key=test-key"));
+          assert.ok(url.includes("reprt_code=11011"));
+          if (url.includes("corp_code=00164779")) {
+            return new Response(
+              JSON.stringify({
+                status: "013",
+                message: "조회된 데이터가 없습니다.",
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              status: "000",
+              message: "정상",
+              list: [
+                { se: "합계", istc_totqy: "6,792,000,000", tesstk_co: "500,000,000", distb_stock_co: "6,292,000,000", stlm_dt: "2025-12-31" },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
         return new Response("not found", { status: 404 });
       }) as typeof fetch,
     };
     const rows = await getFundamentals("KR", "005930", options);
-    assert.equal(urls.length, 2);
+    assert.equal(urls.length, 3);
+    assert.ok(urls[2].includes("/stockTotqySttus.json"));
+    assert.equal(
+      rows.find((row) => row.metric === "shares_outstanding")?.value,
+      6_292_000_000,
+    );
     assert.equal(urls[0], `${KR_DART_BASE}/corpCode.xml?crtfc_key=test-key`);
     assert.equal(
       rows.find((row) => row.metric === "revenue")?.value,
@@ -276,8 +357,8 @@ test("KR fetch resolves the corp code and reads mocked DART statements", async (
     assert.equal(urls.filter((url) => url.includes("/corpCode.xml")).length, 1);
     assert.ok(urls[urls.length - 1].includes("corp_code=00164779"));
     // SK hynix got only revenue from consolidated statements, so separate
-    // statements were read to look for the other metrics.
-    assert.equal(urls.length, 4);
+    // statements were read to look for the other metrics, then share counts.
+    assert.equal(urls.length, 6);
     assert.equal(again[0].company_id, "00164779");
     assert.equal(again[0].ticker_or_number, "000660");
     assert.equal(again[0].name, "SK hynix Inc.");
@@ -297,6 +378,12 @@ test("KR fetch falls back to separate statements and skips years with no data", 
       fetch: (async (input: string | URL | Request) => {
         const url = String(input);
         requested.push(url);
+        if (url.includes("/stockTotqySttus.json")) {
+          return new Response(JSON.stringify({ status: "013", message: "조회된 데이터가 없습니다." }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
         const fs = new URL(url).searchParams.get("fs_div");
         if (fs === "CFS") {
           return new Response(JSON.stringify({ status: "013", message: "조회된 데이터가 없습니다." }), {
@@ -319,9 +406,10 @@ test("KR fetch falls back to separate statements and skips years with no data", 
       }) as typeof fetch,
     };
     const rows = await getFundamentals("KR", "00126380", options);
-    assert.equal(requested.length, 2);
+    assert.equal(requested.length, 3);
     assert.ok(requested[0].includes("fs_div=CFS"));
     assert.ok(requested[1].includes("fs_div=OFS"));
+    assert.ok(requested[2].includes("/stockTotqySttus.json"));
     assert.deepEqual(
       rows.map((item) => [item.metric, item.value]),
       [
