@@ -16,14 +16,14 @@ Turns public filings and official open data into one schema. It reads:
 - **FX**: ECB euro foreign exchange reference rates (no API key).
 - **Company and ticker directory**: a searchable list of tickers and companies across every covered market, with exchange, country, name and canonical id.
 
-It returns annual figures for four metrics: `revenue`, `net_income`, `assets` and `equity`. It also returns end-of-day quotes, dividend distributions and daily FX reference rates. See [docs/free-data-sources.md](docs/free-data-sources.md) for the research on which free sources are legal to use, their terms and their limits.
+It returns annual figures for `revenue`, `net_income`, `assets` and `equity`, plus `diluted_eps`, `shares_outstanding` and `weighted_average_shares` where the official source publishes them. `diluted_eps_ttm` is also returned for the US and Canada (SEC periodic facts) when trailing-twelve-month data can be built from filed annual, year-to-date and quarterly EPS figures. Missing figures are left out, so callers show "No data"; no value is guessed. It also returns end-of-day quotes, dividend distributions and daily FX reference rates. See [docs/free-data-sources.md](docs/free-data-sources.md) for the research on which free sources are legal to use, their terms and their limits.
 
 MIT licence. No keys or secrets are stored in this repository.
 
 ## Install
 
 ```bash
-npm install github:onstack-ventures/qualo-fundamentals#v1.4.0
+npm install github:onstack-ventures/qualo-fundamentals#v1.5.0
 ```
 
 The package builds itself on install (`prepare` script) and also ships its built `dist/src` files at the tag.
@@ -204,16 +204,16 @@ Every row has these fields:
 | `market` | `US`, `UK`, `NO`, `EU`, `CA`, `BR`, `JP`, `NL`, `IN` or `KR`. |
 | `name` | Company name from the register or mapping. |
 | `ticker_or_number` | Ticker when known (`AAPL`, `TSCO`, `EQNR`, `ASML`, `RY`, `PETR4`, `7203`, `005930`), else the company id. |
-| `metric` | `revenue`, `net_income`, `assets`, `equity`. |
-| `period_start` | ISO date, or `null` for balance sheet instants. |
+| `metric` | `revenue`, `net_income`, `assets`, `equity`, `diluted_eps`, `diluted_eps_ttm`, `shares_outstanding`, `weighted_average_shares`. |
+| `period_start` | ISO date, or `null` for balance sheet and other instant figures. |
 | `period_end` | ISO date. |
 | `fiscal_year` | Year of `period_end`. |
-| `value` | Number in the reporting currency (not scaled). |
-| `unit` | ISO currency code (`USD`, `GBP`, `EUR`, ...). |
-| `currency` | ISO currency code (`USD`, `GBP`, `EUR`, ...). |
+| `value` | Number in the reporting currency (not scaled); for share counts, the number of shares. |
+| `unit` | ISO currency code (`USD`, `GBP`, `EUR`, ...), `currency/shares` for per-share metrics (`USD/shares`), or `shares` for share counts. |
+| `currency` | ISO currency code (`USD`, `GBP`, `EUR`, ...), also for per-share and share-count rows. |
 | `source` | `SEC XBRL companyfacts`, `SEC XBRL companyfacts (Form 40-F)`, `Companies House iXBRL accounts`, `ESEF XBRL-JSON (FCA/EU filing via filings.xbrl.org)`, `Brønnøysund Register Centre annual accounts`, `CVM open data DFP (Brazil)`, `EDINET API v2 XBRL-to-CSV (Japan FSA)`, `KVK open data jaarrekeningen (CC BY 4.0)` or `DART Open API financial statements (FSS Korea)`. |
 | `filed_date` | Filing date (`YYYY-MM-DD`), or `null` when the source does not publish one (Norway, Brazil, and ESEF rows from filings.xbrl.org). For Korea it is the date in the DART receipt number. |
-| `accession` | SEC accession number, Companies House transaction id, Brreg journal number, ESEF filing id (`fxo_id`), CVM reference date and version, EDINET `docID`, KVK number and year, or the 14-digit DART receipt number (`rcept_no`). |
+| `accession` | SEC accession number, Companies House transaction id, Brreg journal number, ESEF filing id (`fxo_id`), CVM reference date and version (including `composicao_capital` version for Brazil share counts), EDINET `docID`, KVK number and year, or the 14-digit DART receipt number (`rcept_no`). |
 
 ## What maps cleanly
 
@@ -223,8 +223,12 @@ Every row has these fields:
 - `net_income`: `NetIncomeLoss`, then `ProfitLoss`, then `NetIncomeLossAvailableToCommonStockholdersBasic`.
 - `assets`: `Assets`.
 - `equity`: `StockholdersEquity`, then `StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest`.
-- When `us-gaap` has no figure, it falls back to `ifrs-full` tags (`Revenue`, `ProfitLoss`, `Assets`, `Equity`). This covers IFRS filers such as foreign private issuers and Canadian 40-F companies.
-- Only annual periods (10-K / 20-F / 40-F, `fp` of `FY` or absent, duration 330–400 days for flow metrics) are kept. Quarterly figures and 8-K entries are dropped.
+- `diluted_eps`: `EarningsPerShareDiluted`, then `EarningsPerShareBasicAndDiluted`.
+- `diluted_eps_ttm`: built from the latest filed annual EPS and year-to-date EPS facts when the latest period is a quarter (trailing twelve months = prior annual EPS minus prior-year year-to-date EPS plus current year-to-date EPS), or equals the latest annual EPS when the latest filing is annual. Rounded to four decimal places.
+- `weighted_average_shares`: `WeightedAverageNumberOfDilutedSharesOutstanding`, then `WeightedAverageNumberOfSharesOutstandingBasic`.
+- `shares_outstanding`: `dei:EntityCommonStockSharesOutstanding` (cover-page count), then us-gaap `CommonStockSharesOutstanding`.
+- When `us-gaap` has no figure, it falls back to `ifrs-full` tags (`Revenue`, `ProfitLoss`, `Assets`, `Equity`, `EarningsPerShareDiluted`, `WeightedAverageNumberOfDilutedSharesOutstanding`, `WeightedAverageNumberOfSharesOutstandingBasic`, `NumberOfSharesOutstanding`). This covers IFRS filers such as foreign private issuers and Canadian 40-F companies.
+- Only annual periods (10-K / 20-F / 40-F, `fp` of `FY` or absent, duration 330–400 days for flow metrics) are kept. Quarterly figures and 8-K entries are dropped, except that periodic EPS facts are used to build `diluted_eps_ttm`.
 - SEC requests are serialised to at most about 9 per second (below the 10 per second limit).
 
 ### Canada (`CA`, SEC Form 40-F)
@@ -241,6 +245,10 @@ Every row has these fields:
 - `net_income`: `ProfitLoss`, then `ProfitLossForFinancialYear`, `ProfitLossForPeriod`, `ProfitLossAttributableToOwnersOfParent`, `ProfitLossAfterTax`, `ProfitLossOnOrdinaryActivitiesAfterTax`.
 - `assets`: `TotalAssets`, then `Assets`.
 - `equity`: `Equity`, `ShareholderFunds`, `ShareholdersFunds`, `EquityShareholdersFunds`, `NetAssetsLiabilities`, `EquityAttributableToOwnersOfParent`.
+- `diluted_eps`: `DilutedEarningsLossPerShare`, then `EarningsPerShareDiluted`, `EarningsPerShareBasicAndDiluted`, `DilutedEarningsPerShare` (unit `GBP/shares` or the filed currency per share).
+- `shares_outstanding`: `NumberOrdinarySharesInIssueExcludingTreasuryOwnShares`, then `NumberOfSharesOutstanding`, `NumberSharesIssuedFullyPaid`, `NumberOfSharesIssuedAndFullyPaid`.
+- `weighted_average_shares`: `WeightedAverageNumberOfDilutedSharesOutstanding`, then `WeightedAverageNumberOfSharesOutstandingBasic`.
+- Many Companies House accounts omit EPS and share counts. Those rows are absent, so callers show "No data". The ESEF fallback uses the same IFRS tags.
 - Namespace prefixes are ignored: `uk-core:TurnoverRevenue`, `core:TurnoverRevenue`, `ifrs-full:Revenue` and the old UK GAAP `Turnover` all match.
 - **Group vs company.** In FRC taxonomies the group consolidated figures carry a `Consolidated` member on the group/company dimension; the undimensioned facts are the parent company's own figures. The package ranks consolidated facts over company facts for the same period and drops segment and other dimensional facts.
 - Flow metrics need a context of about one year (330–400 days, so 52 and 53 week years both pass). Balance metrics use the instant date and set `period_start` to `null`.
@@ -255,6 +263,10 @@ Every row has these fields:
 - `net_income`: `ProfitLoss`, then `ProfitLossForPeriod`, `ProfitLossAttributableToOwnersOfParent`, `ProfitLossForFinancialYear`.
 - `assets`: `Assets`, then `TotalAssets`.
 - `equity`: `Equity`, then `EquityAttributableToOwnersOfParent`, `NetAssetsLiabilities`.
+- `diluted_eps`: `EarningsPerShareDiluted`, then `EarningsPerShareBasicAndDiluted`, `DilutedEarningsLossPerShare` (unit such as `EUR/shares`).
+- `shares_outstanding`: `NumberOfSharesOutstanding`, then `NumberOrdinarySharesInIssueExcludingTreasuryOwnShares`.
+- `weighted_average_shares`: `WeightedAverageNumberOfDilutedSharesOutstanding`, then `WeightedAverageNumberOfSharesOutstandingBasic`.
+- These per-share and share-count rows are returned only when the filing tags them without extra dimensions. If a filing does not tag them, the rows are absent ("No data").
 - Only undimensioned facts are used: ESEF primary statements are the consolidated IFRS statements. Segment and other dimensional facts are dropped.
 - xBRL-JSON periods are end-exclusive (`2026-03-01T00:00:00` for a 2026-02-28 year end). The package subtracts one day, so `period_end` and `fiscal_year` are the filed dates. Both 52 and 53 week years pass the 330–400 day check.
 - Currency comes from the unit (for example `EUR`, `GBP`, `SEK`, `DKK`). No FX conversion is done.
@@ -272,6 +284,8 @@ Every row has these fields:
 - `net_income`: DRE `3.11` (Lucro/Prejuízo do Período).
 - `assets`: BPA `1` (Total do Ativo).
 - `equity`: BPP `2.03` (Patrimônio Líquido).
+- `shares_outstanding`: from `dfp_cia_aberta_composicao_capital_<year>.csv` in the same archive: `QT_ACAO_TOTAL_CAP_INTEGR` minus `QT_ACAO_TOTAL_TESOURO` (total issued shares minus treasury shares), highest `VERSAO`.
+- `diluted_eps`: not returned. DFP files basic and diluted EPS only per share class (`3.99.01.x` / `3.99.02.x`); the aggregate rows are often filed as zero, so the package does not pick a share class or invent a company-wide figure.
 - Consolidated rows (`_con`) win over individual rows (`_ind`); restatements
   use the highest `VERSAO`. `ESCALA_MOEDA` = `MIL` multiplies by 1,000.
   `MOEDA` `REAL` maps to `BRL`.
@@ -296,8 +310,9 @@ Every row has these fields:
   then `jppfs_cor:ProfitLoss`, `jpigp_cor:ProfitLossIFRS`.
 - `assets`: `jpcrp_cor:TotalAssetsSummaryOfBusinessResults`, then
   `jppfs_cor:Assets`, `jpigp_cor:AssetsIFRS`.
-- `equity`: `jpcrp_cor:NetAssetsSummaryOfBusinessResults`, then
-  `jppfs_cor:NetAssets`, `jpigp_cor:EquityIFRS`.
+- `equity`: `jpcrp_cor:NetAssetsSummaryOfBusinessResults`, then `jppfs_cor:NetAssets`, `jpigp_cor:EquityIFRS`.
+- `diluted_eps`: `jpcrp_cor:DilutedEarningsPerShareSummaryOfBusinessResults`, then `DilutedEarningsLossPerShareIFRSSummaryOfBusinessResults`, `DilutedEarningsLossPerShareUSGAAPSummaryOfBusinessResults`, `DilutedEarningsLossPerShareJMISSummaryOfBusinessResults`.
+- `shares_outstanding`: `jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults`, then `NumberOfIssuedSharesAsOfFiscalYearEndIssuedSharesTotalNumberOfSharesEtc`. This is total issued shares from the annual securities report summary; it includes treasury shares because the summary has no separate outstanding tag, and the package does not guess a treasury deduction.
 - Only current-year facts (`当期`) are used; segment contexts are dropped and
   consolidated (`連結`) wins over individual (`個別`). Values are in JPY unless
   the unit says otherwise.
@@ -316,6 +331,7 @@ Every row has these fields:
 - `net_income`: `ResultAfterTax`.
 - `assets`: `Assets`, then `EquityAndLiabilities`.
 - `equity`: `Equity`.
+- `diluted_eps` and share counts: not returned. The KVK open dataset contains standard balance-sheet and income-statement lines only; it has no EPS or share-count fields, so these metrics show "No data".
 - Consolidated statements (`ConsolidatedBalanceSheet`,
   `ConsolidatedIncomeStatement`) win over standalone statements. Values are
   in `EUR`. The dataset covers only adopted XBRL filings, so coverage is
@@ -346,6 +362,8 @@ Every row has these fields:
   owners of the parent.
 - `assets`: `자산총계` (`ifrs-full_Assets`).
 - `equity`: `자본총계` (`ifrs-full_Equity`), then `지배기업의 소유주지분`.
+- `diluted_eps`: `희석주당이익` / `희석주당이익(손실)` / `보통주희석주당이익` with `ifrs-full_DilutedEarningsLossPerShare`.
+- `shares_outstanding`: from the OpenDART `stockTotqySttus` endpoint (`distb_stock_co`, or issued minus treasury when that column is absent). The total row (`합계`) wins, otherwise the share classes are summed. Missing values stay absent.
 - Income statement rows (`sj_div` IS) win over the statement of comprehensive
   income (CIS). Balance-sheet rows (`BS`) are used for `assets` and `equity`.
   Only the current column (`thstrm_amount`) is used. A missing or `-` amount
@@ -372,7 +390,7 @@ Every row has these fields:
   the NSE symbol on `National Stock Exchange of India` and the BSE scrip code
   on `BSE`. They link as one company on two exchanges.
 - `getFundamentals("IN", id)` accepts the NSE symbol, the BSE code or the
-  ISIN and returns `[]` ("No data"). No figure is guessed or stubbed.
+  ISIN and returns `[]` ("No data") for every metric, including EPS and share counts. No figure is guessed or stubbed.
 - **Why no figures:** no free official source for Indian listed-company
   results allows commercial display and storage. NSE corporate data
   (fundamentals and results) is licensed by NSE Data & Analytics at a yearly
@@ -389,6 +407,7 @@ Every row has these fields:
 - `net_income`: `resultatregnskapResultat.aarsresultat` (annual result).
 - `assets`: `eiendeler.sumEiendeler`.
 - `equity`: `egenkapitalGjeld.egenkapital.sumEgenkapital`.
+- The standard Brreg accounts JSON has no EPS or share-count fields, so `diluted_eps`, `shares_outstanding` and `weighted_average_shares` stay absent ("No data").
 - Consolidated group accounts (`KONSERN`) win over parent-only accounts (`SELSKAP`) for the same period.
 - Only annual periods (330–400 days) are kept. Balance metrics set `period_start` to `null`.
 - Brreg requests are sent one every 1.2 seconds (limit: 30 requests per 30 seconds, 300 per 10 minutes, 15,000 per 12 hours per IP).
@@ -429,10 +448,12 @@ Every row has these fields:
 - **Brazil archive size.** Each yearly CVM DFP ZIP is about 13 MB, and the default lookup reads the current and previous years. Use the Next data cache and avoid calling it on every request. Only annual DFP rows are returned; quarterly ITR is not used.
 - **Netherlands coverage.** The KVK open dataset includes only adopted XBRL annual accounts, not every listed company, and some filings lack a revenue field. KVK rate limits are tight (1 request per minute per IP, 150 per 5 minutes shared).
 - **Norway coverage.** Brreg returns the last three submitted annual accounts, in standard format only. Certain special-reporting entities (including some banks and insurers) are not in the dataset. There is no filed date, so `filed_date` is `null`.
-- **Non-annual periods.** Half-year, quarterly and "made up to" period changes are not in the output. Only annual figures are returned.
+- **Non-annual periods.** Half-year, quarterly and "made up to" period changes are not returned as rows. Only annual figures are returned, plus `diluted_eps_ttm` for US and Canada where periodic EPS facts allow a trailing-twelve-month value.
 - **Fiscal vs calendar year.** `fiscal_year` is the calendar year of `period_end` (Apple FY2026 ends 2026-09-26, so 2026; Tesco FY ending 2026-02-28 is 2026; Unilever FY ending 2025-12-31 is 2025). Retailers with 52/53-week years can end in early January of the next calendar year; their `period_end` carries the exact date.
 - **Currencies.** US rows prefer `USD`; CA rows use the filing currency (`USD` or `CAD`); UK rows use the ISO currency on the iXBRL unit or ESEF unit (normally `GBP`, `EUR` for Unilever); Norway rows use the `valuta` field (often `NOK`, but some groups report in `USD` or `EUR`); EU rows use the unit in the filing. No FX conversion is done.
 - **Scale errors in filings.** If a company tagged a figure with the wrong `scale`, the package returns what was filed. It does not correct it.
+- **Per-share and share-count coverage.** The package returns `diluted_eps` and share counts only where an official filing tags them: US and Canada (SEC companyfacts), UK (iXBRL and ESEF fallback), EU (ESEF), Brazil (shares only), Japan (diluted EPS and total issued shares) and Korea (diluted EPS and share counts). Norway (Brreg), the Netherlands (KVK), India and Taiwan return no rows for these metrics. Missing values show "No data".
+- **Japan share count includes treasury shares.** The EDINET annual securities report summary gives total issued shares, not a separate outstanding count. The package returns that filed count and does not subtract treasury shares without a filed value.
 - **Taiwan prices are the latest day only.** TWSE OpenAPI does not give price history through the endpoint used. Store one quote per day to build history. OTC (TPEx) stocks are not covered yet.
 - **Taiwan dividends.** Cash and stock per-share amounts are the sum of the earnings, legal-reserve and capital-reserve columns, as filed. The dataset lists proposed and confirmed distributions; there is no ex-date in it.
 - **FX is daily reference data.** ECB rates are published around 16:00 CET on working days and are not live market prices.
@@ -457,7 +478,7 @@ Every row has these fields:
 A market adapter is a folder under `src/markets/<market>/` with two files:
 
 1. `fetcher.ts` — exports `fetch<Market>Fundamentals(id, options)` that returns `Fundamental[]` with the shared schema.
-2. `metricMap.ts` — maps each of the four metric names to the filing tags (or fields) for that market, in priority order.
+2. `metricMap.ts` — maps each metric name to the filing tags (or fields) for that market, in priority order. Use empty arrays for metrics the source does not publish.
 
 Then register it in `src/index.ts`:
 
@@ -496,8 +517,9 @@ QUALO_SKIP_LIVE=1 npm test
 - Brazil (`BR`) is verified live against CVM (PETR4 FY2025) and has mocked tests for archive parsing. Netherlands (`NL`) is tested with mocked KVK JSON because the KVK open dataset has tight shared limits.
 - Korea (`KR`) has offline tests for account mapping, statement selection, corp code XML parsing, missing-key handling and mocked DART responses; the live test for Samsung Electronics (`005930`) runs when `DART_API_KEY` is set and `QUALO_SKIP_LIVE` is not `1`.
 - India (`IN`) has offline tests for NSE/BSE resolution, directory linking by ISIN and the empty (No data) fundamentals result.
+- Per-share tests cover US and Canada diluted EPS, TTM EPS and share counts, UK iXBRL EPS/share tags, EU ESEF EPS/share tags, Brazil share count from `composicao_capital`, Japan diluted EPS and issued shares, and Korea diluted EPS and share totals.
 - Without the environment variable, the US, CA and UK live tests report as skipped; the offline tests still pass.
 
 ## Versioning
 
-`v1.0.0` was the first release (US and UK fundamentals). `v1.1.0` adds Norway fundamentals, TWSE prices and dividends, and ECB FX rates. `v1.2.0` fixes UK group-account mapping (Consolidated dimension, 52/53-week years, EUR, PDF-only fallback via ESEF) and adds EU (ESEF) and Canada (SEC 40-F) fundamentals. `v1.3.0` adds Brazil (`BR`, CVM DFP), Japan (`JP`, EDINET API v2 with `EDINET_API_KEY`) and Netherlands (`NL`, KVK open jaarrekeningen) fundamentals, the searchable company and ticker directory exports, and new `FundamentalsOptions` fields (`fiscalYear`, `filingDateFrom`, `filingDateTo`). `v1.4.0` adds Korea (`KR`, OpenDART annual financial statements with `DART_API_KEY`) and India (`IN`, NSE and BSE directory entries linked by ISIN, company profile, no fundamentals rows because no free official results source allows commercial display), plus `local_name` on Korean directory entries. Tags are semver: `vMAJOR.MINOR.PATCH`. This package is not published to npm; Qualo installs it by GitHub tag from `onstack-ventures/qualo-fundamentals`.
+`v1.0.0` was the first release (US and UK fundamentals). `v1.1.0` adds Norway fundamentals, TWSE prices and dividends, and ECB FX rates. `v1.2.0` fixes UK group-account mapping (Consolidated dimension, 52/53-week years, EUR, PDF-only fallback via ESEF) and adds EU (ESEF) and Canada (SEC 40-F) fundamentals. `v1.3.0` adds Brazil (`BR`, CVM DFP), Japan (`JP`, EDINET API v2 with `EDINET_API_KEY`) and Netherlands (`NL`, KVK open jaarrekeningen) fundamentals, the searchable company and ticker directory exports, and new `FundamentalsOptions` fields (`fiscalYear`, `filingDateFrom`, `filingDateTo`). `v1.4.0` adds Korea (`KR`, OpenDART annual financial statements with `DART_API_KEY`) and India (`IN`, NSE and BSE directory entries linked by ISIN, company profile, no fundamentals rows because no free official results source allows commercial display), plus `local_name` on Korean directory entries. `v1.5.0` adds per-share metrics (`diluted_eps`, `diluted_eps_ttm`, `shares_outstanding`, `weighted_average_shares`) where official filings publish them. Tags are semver: `vMAJOR.MINOR.PATCH`. This package is not published to npm; Qualo installs it by GitHub tag from `onstack-ventures/qualo-fundamentals`.
