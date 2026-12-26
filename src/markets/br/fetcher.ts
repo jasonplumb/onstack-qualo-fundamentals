@@ -30,6 +30,7 @@ export interface BrStatements {
   "BPA_ind"?: BrRow[];
   "BPP_con"?: BrRow[];
   "BPP_ind"?: BrRow[];
+  "composicao_capital"?: BrRow[];
 }
 
 export function resolveBrCompany(id: string): {
@@ -100,6 +101,7 @@ export function extractBrFundamentals(
 
   for (const metric of METRICS) {
     const accounts = BR_METRIC_ACCOUNTS[metric];
+    if (accounts.length === 0) continue;
     const statement =
       metric === "assets" ? "BPA" : metric === "equity" ? "BPP" : "DRE";
     const picked = new Map<
@@ -188,6 +190,73 @@ export function extractBrFundamentals(
     }
   }
 
+  const reportingCurrency = (() => {
+    for (const key of [
+      "DRE_con",
+      "DRE_ind",
+      "BPA_con",
+      "BPA_ind",
+      "BPP_con",
+      "BPP_ind",
+    ] as const) {
+      for (const row of statements[key] ?? []) {
+        if (normalizeCnpj(row.CNPJ_CIA ?? "") !== cnpj) continue;
+        if (row.MOEDA) return brCurrency(row.MOEDA);
+      }
+    }
+    return "BRL";
+  })();
+
+  const sharesByPeriod = new Map<
+    string,
+    {
+      row: BrRow;
+      version: number;
+      total: number;
+      treasury: number;
+    }
+  >();
+  for (const row of statements.composicao_capital ?? []) {
+    if (normalizeCnpj(row.CNPJ_CIA ?? "") !== cnpj) continue;
+    const end = row.DT_REFER;
+    if (!isIsoDate(end)) continue;
+    const total = brNumber(row.QT_ACAO_TOTAL_CAP_INTEGR);
+    const treasury = brNumber(row.QT_ACAO_TOTAL_TESOURO);
+    if (total === null || treasury === null) continue;
+    if (total - treasury <= 0) continue;
+    const version = Number(row.VERSAO ?? 0) || 0;
+    const current = sharesByPeriod.get(end);
+    if (!current || version > current.version) {
+      sharesByPeriod.set(end, { row, version, total, treasury });
+    }
+  }
+  const orderedShares = [...sharesByPeriod.entries()].sort((a, b) =>
+    a[0].localeCompare(b[0]),
+  );
+  for (const [end, item] of orderedShares.slice(-MAX_YEARS)) {
+    const row = item.row;
+    const version = row.VERSAO?.trim();
+    const refer = row.DT_REFER?.trim();
+    rows.push({
+      company_id: cnpj,
+      market: "BR",
+      name: row.DENOM_CIA?.trim() || meta.fallbackName || meta.tickerOrNumber,
+      ticker_or_number: meta.tickerOrNumber,
+      metric: "shares_outstanding",
+      period_start: null,
+      period_end: end,
+      fiscal_year: Number.parseInt(end.slice(0, 4), 10),
+      value: item.total - item.treasury,
+      unit: "shares",
+      currency: reportingCurrency,
+      source: BR_SOURCE,
+      filed_date: null,
+      accession: refer
+        ? `${refer}${version ? `-v${version}` : ""}`
+        : (version ?? null),
+    });
+  }
+
   return rows;
 }
 
@@ -248,6 +317,13 @@ export async function fetchBrFundamentals(
     const entries = readZipEntries(archive);
     const statements: BrStatements = {};
     for (const [name, content] of entries) {
+      if (/composicao_capital_\d{4}\.csv$/i.test(name)) {
+        const text = decoder.decode(content);
+        statements.composicao_capital = rowsToObjects(
+          parseDelimited(text, ";"),
+        );
+        continue;
+      }
       const match = pattern.exec(name);
       if (!match) continue;
       const key = `${match[1].toUpperCase()}_${match[2].toLowerCase()}` as keyof BrStatements;
