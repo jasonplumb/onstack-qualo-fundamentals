@@ -56,6 +56,22 @@ export interface KrStatementResponse {
   list?: KrAccountRow[];
 }
 
+export interface KrStockTotalRow {
+  rcept_no?: string;
+  se?: string;
+  istc_totqy?: string;
+  tesstk_co?: string;
+  distb_stock_co?: string;
+  stlm_dt?: string;
+  [key: string]: unknown;
+}
+
+export interface KrStockTotalResponse {
+  status?: string;
+  message?: string;
+  list?: KrStockTotalRow[];
+}
+
 function requireApiKey(): string {
   const value = process.env[API_KEY_ENV]?.trim();
   if (!value) {
@@ -222,6 +238,7 @@ export function extractKrFundamentals(
 
   for (const metric of METRICS) {
     const rules = KR_METRIC_ACCOUNTS[metric];
+    if (rules.length === 0) continue;
     let picked:
       | { row: KrAccountRow; value: number; ruleIndex: number; rank: number }
       | null = null;
@@ -261,7 +278,7 @@ export function extractKrFundamentals(
       period_end: periodEnd,
       fiscal_year: meta.businessYear,
       value: picked.value,
-      unit: currency,
+      unit: metric === "diluted_eps" ? `${currency}/shares` : currency,
       currency,
       source: KR_SOURCE,
       filed_date: rcept ? filedDateFromRcept(rcept) : null,
@@ -270,6 +287,70 @@ export function extractKrFundamentals(
   }
 
   return out;
+}
+
+function stockTotalValue(row: KrStockTotalRow): number | null {
+  const outstanding = krNumber(row.distb_stock_co);
+  if (outstanding !== null) return outstanding;
+  const issued = krNumber(row.istc_totqy);
+  const treasury = krNumber(row.tesstk_co);
+  if (issued === null || treasury === null) return null;
+  const value = issued - treasury;
+  return value >= 0 ? value : null;
+}
+
+/**
+ * Turn an OpenDART `stockTotqySttus` response into one share-count row.
+ * Uses the total row (`합계`) when present, otherwise sums the share classes
+ * (excluding the note row `비고`). Missing or `-` values are skipped.
+ */
+export function extractKrShares(
+  rows: KrStockTotalRow[],
+  meta: {
+    corpCode: string;
+    tickerOrNumber: string;
+    fallbackName?: string | null;
+    businessYear: number;
+    currency?: string;
+  },
+): Fundamental[] {
+  const valid = rows
+    .map((row) => ({ row, value: stockTotalValue(row), se: (row.se ?? "").trim() }))
+    .filter(
+      (item) =>
+        item.value !== null && item.value > 0 && item.se !== "비고",
+    );
+  if (valid.length === 0) return [];
+  const totalRow = valid.find((item) => item.se === "합계");
+  const picked = totalRow
+    ? { row: totalRow.row, value: totalRow.value as number }
+    : {
+        row: valid[0].row,
+        value: valid.reduce((sum, item) => sum + (item.value as number), 0),
+      };
+  const periodEnd =
+    picked.row.stlm_dt && /^\d{4}-\d{2}-\d{2}$/.test(picked.row.stlm_dt)
+      ? picked.row.stlm_dt
+      : `${meta.businessYear}-12-31`;
+  const rcept = (picked.row.rcept_no ?? "").trim();
+  return [
+    {
+      company_id: meta.corpCode,
+      market: "KR",
+      name: meta.fallbackName || meta.tickerOrNumber,
+      ticker_or_number: meta.tickerOrNumber,
+      metric: "shares_outstanding",
+      period_start: null,
+      period_end: periodEnd,
+      fiscal_year: Number.parseInt(periodEnd.slice(0, 4), 10),
+      value: picked.value,
+      unit: "shares",
+      currency: meta.currency ?? "KRW",
+      source: KR_SOURCE,
+      filed_date: rcept ? filedDateFromRcept(rcept) : null,
+      accession: rcept || null,
+    },
+  ];
 }
 
 function dartError(status: string, message: string | undefined): UpstreamError {
@@ -373,6 +454,38 @@ async function loadCorpCodes(
   return byStock;
 }
 
+async function fetchStockTotals(
+  apiKey: string,
+  corpCode: string,
+  businessYear: number,
+  options: FundamentalsOptions | undefined,
+): Promise<KrStockTotalResponse> {
+  const params = new URLSearchParams({
+    crtfc_key: apiKey,
+    corp_code: corpCode,
+    bsns_year: String(businessYear),
+    reprt_code: ANNUAL_REPORT_CODE,
+  });
+  const url = `${KR_DART_BASE}/stockTotqySttus.json?${params.toString()}`;
+  const init: RequestInit & Record<string, unknown> = {
+    headers: { Accept: "application/json" },
+    ...cacheInit(options),
+  };
+  const fetcher = pickFetch(options);
+  const response = await krLimiter.run(() => fetcher(url, init));
+  if (!response.ok) {
+    throw new UpstreamError(
+      `DART Open API share-count request failed with ${response.status} for ${corpCode} ${businessYear}`,
+      response.status,
+    );
+  }
+  const data = (await response.json()) as KrStockTotalResponse;
+  if (!data || typeof data !== "object" || typeof data.status !== "string") {
+    throw new UpstreamError("DART Open API returned an unexpected payload");
+  }
+  return data;
+}
+
 async function fetchStatement(
   apiKey: string,
   corpCode: string,
@@ -444,10 +557,13 @@ export async function fetchKrFundamentals(
       : [nowYear - 1, nowYear - 2, nowYear - 3].slice(0, MAX_YEARS);
 
   const rows: Fundamental[] = [];
+  const statementMetrics = METRICS.filter(
+    (metric) => KR_METRIC_ACCOUNTS[metric].length > 0,
+  );
   for (const businessYear of years) {
     const picked = new Map<MetricName, Fundamental>();
     for (const fsDiv of ["CFS", "OFS"] as const) {
-      if (picked.size === METRICS.length) break;
+      if (statementMetrics.every((metric) => picked.has(metric))) break;
       const data = await fetchStatement(apiKey, corpCode, businessYear, fsDiv, options);
       const status = data.status ?? "";
       if (status === "013") continue;
@@ -461,6 +577,30 @@ export async function fetchKrFundamentals(
         businessYear,
       });
       for (const row of extracted) {
+        if (!picked.has(row.metric)) picked.set(row.metric, row);
+      }
+    }
+    const sharesData = await fetchStockTotals(
+      apiKey,
+      corpCode,
+      businessYear,
+      options,
+    );
+    const sharesStatus = sharesData.status ?? "";
+    if (sharesStatus !== "013") {
+      if (sharesStatus !== "000") {
+        throw dartError(sharesStatus, sharesData.message);
+      }
+      const shareRows = extractKrShares(
+        Array.isArray(sharesData.list) ? sharesData.list : [],
+        {
+          corpCode,
+          tickerOrNumber: ticker,
+          fallbackName: name,
+          businessYear,
+        },
+      );
+      for (const row of shareRows) {
         if (!picked.has(row.metric)) picked.set(row.metric, row);
       }
     }

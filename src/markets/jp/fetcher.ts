@@ -168,6 +168,20 @@ function jpCurrency(unitId: string, unit: string): string | null {
   return null;
 }
 
+function jpIsShareUnit(fact: JpFact): boolean {
+  const id = fact.unitId.trim().toLowerCase();
+  return id.includes("share") || fact.unit.includes("株");
+}
+
+function jpReportingCurrency(facts: JpFact[]): string {
+  for (const fact of facts) {
+    if (jpIsShareUnit(fact)) continue;
+    const currency = jpCurrency(fact.unitId, fact.unit);
+    if (currency) return currency;
+  }
+  return "JPY";
+}
+
 /** True for a current-year consolidated/individual context that is not a segment. */
 function isCurrentPeriodFact(fact: JpFact): boolean {
   if (fact.relativeYear && fact.relativeYear !== "当期") return false;
@@ -205,11 +219,15 @@ export function extractJpFundamentals(
   },
 ): Fundamental[] {
   const rows: Fundamental[] = [];
-  const currencyFallback = "JPY";
   const current = facts.filter(isCurrentPeriodFact);
+  const reportingCurrency = jpReportingCurrency(current);
 
   for (const metric of METRICS) {
     const tags = JP_METRIC_TAGS[metric];
+    if (tags.length === 0) continue;
+    const isShareMetric =
+      metric === "shares_outstanding" || metric === "weighted_average_shares";
+    const isPerShare = metric === "diluted_eps";
     let picked: { fact: JpFact; value: number; tagIndex: number } | null = null;
 
     for (const fact of current) {
@@ -222,10 +240,18 @@ export function extractJpFundamentals(
         if (fact.periodType === "期間") continue;
         if (fact.periodType && fact.periodType !== "時点") continue;
       }
-      const currency = jpCurrency(fact.unitId, fact.unit);
-      if (!currency) continue;
-      const value = jpNumber(fact.value);
+      if (isShareMetric) {
+        if (!jpIsShareUnit(fact)) continue;
+      } else {
+        const currency = jpCurrency(fact.unitId, fact.unit);
+        if (!currency) continue;
+      }
+      const value =
+        (isShareMetric || isPerShare) && fact.value.trim() === "-"
+          ? null
+          : jpNumber(fact.value);
       if (value === null) continue;
+      if (isShareMetric && value <= 0) continue;
       const next = { fact, value, tagIndex };
       if (!picked) {
         picked = next;
@@ -243,7 +269,15 @@ export function extractJpFundamentals(
     if (!picked) continue;
     const end = meta.periodEnd;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) continue;
-    const currency = jpCurrency(picked.fact.unitId, picked.fact.unit) ?? currencyFallback;
+    const currency = isShareMetric
+      ? reportingCurrency
+      : (jpCurrency(picked.fact.unitId, picked.fact.unit) ??
+        reportingCurrency);
+    const unit = isShareMetric
+      ? "shares"
+      : isPerShare
+        ? `${currency}/shares`
+        : currency;
     const start =
       JP_FLOW_METRICS.has(metric) && meta.periodStart
         ? meta.periodStart
@@ -258,7 +292,7 @@ export function extractJpFundamentals(
       period_end: end,
       fiscal_year: Number.parseInt(end.slice(0, 4), 10),
       value: picked.value,
-      unit: currency,
+      unit,
       currency,
       source: JP_SOURCE,
       filed_date: meta.filedDate,
