@@ -43,6 +43,11 @@ export const NL_METRIC_FIELDS: Record<MetricName, readonly string[]> = {
   net_income: ["ResultAfterTax"],
   assets: ["Assets", "EquityAndLiabilities"],
   equity: ["Equity"],
+  // The KVK open dataset has no EPS or share-count fields.
+  diluted_eps: [],
+  diluted_eps_ttm: [],
+  shares_outstanding: [],
+  weighted_average_shares: [],
 };
 
 export function resolveNlCompany(id: string): {

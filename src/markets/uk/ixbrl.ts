@@ -182,13 +182,24 @@ function parseUnits(html: string): Map<string, string> {
     const attrs = parseAttributes(match[1]);
     const id = attrs.id || attrs["xml:id"];
     if (!id) continue;
-    const measure = /<(?:[A-Za-z0-9]+:)?measure\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9]+:)?measure>/i.exec(
-      match[2],
-    )?.[1];
-    if (!measure) continue;
-    const raw = decodeEntities(measure).trim();
-    const currency = raw.replace(/^iso4217:/i, "").toUpperCase();
-    units.set(id, currency);
+    const measures = [
+      ...match[2].matchAll(
+        /<(?:[A-Za-z0-9]+:)?measure\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9]+:)?measure>/gi,
+      ),
+    ].map((item) => decodeEntities(item[1]).trim().toUpperCase());
+    if (measures.length === 0) continue;
+    const currencyMeasure =
+      measures.find((item) => /^ISO4217:[A-Z]{3}$/.test(item)) ??
+      measures.find((item) => /^[A-Z]{3}$/.test(item));
+    const hasShares = measures.some((item) => /(?:^|:)SHARES?$/.test(item));
+    if (hasShares && currencyMeasure) {
+      const code = currencyMeasure.replace(/^ISO4217:/i, "");
+      units.set(id, `${code}/shares`);
+    } else if (hasShares) {
+      units.set(id, "shares");
+    } else {
+      units.set(id, (currencyMeasure ?? measures[0]).replace(/^ISO4217:/i, ""));
+    }
   }
   return units;
 }

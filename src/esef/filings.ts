@@ -103,11 +103,38 @@ function daysBetween(start: string, end: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
-function readCurrency(unit: string | undefined): string | null {
-  if (!unit) return null;
-  const raw = unit.includes(":") ? localName(unit) : unit;
-  const code = raw.toUpperCase();
-  return /^[A-Z]{3}$/.test(code) ? code : null;
+function unitParts(unit: string | undefined): string[] {
+  if (!unit) return [];
+  return unit.split("/").map((part) => {
+    const trimmed = part.trim();
+    const raw = trimmed.includes(":") ? localName(trimmed) : trimmed;
+    return raw.toUpperCase();
+  });
+}
+
+function unitHasShares(unit: string | undefined): boolean {
+  return unitParts(unit).some((part) => part === "SHARES");
+}
+
+function unitCurrency(unit: string | undefined): string | null {
+  for (const part of unitParts(unit)) {
+    if (/^[A-Z]{3}$/.test(part)) return part;
+  }
+  return null;
+}
+
+function findFilingCurrency(document: EsefDocument): string | null {
+  for (const fact of factsOf(document)) {
+    const dimensions = fact.dimensions ?? {};
+    const unit = dimensions.unit;
+    if (!unit || unitHasShares(unit)) continue;
+    if (Object.keys(dimensions).some((key) => !SIGNIFICANT_KEYS.has(key))) {
+      continue;
+    }
+    const currency = unitCurrency(unit);
+    if (currency) return currency;
+  }
+  return null;
 }
 
 function factsOf(document: EsefDocument): EsefFact[] {
@@ -139,6 +166,10 @@ export function extractEsefFundamentals(
 ): Fundamental[] {
   const rows: Fundamental[] = [];
   const source = meta.source ?? ESEF_SOURCE;
+  const fallbackCurrency = meta.market === "UK" ? "GBP" : "EUR";
+  const filingCurrencies = filings.map(
+    (filing) => findFilingCurrency(filing.document) ?? fallbackCurrency,
+  );
 
   for (const metric of METRICS) {
     const tags = ESEF_METRIC_TAGS[metric];
@@ -149,6 +180,7 @@ export function extractEsefFundamentals(
         filingIndex: number;
         value: number;
         currency: string;
+        unit: string;
         start: string | null;
         end: string;
         accession: string | null;
@@ -168,8 +200,26 @@ export function extractEsefFundamentals(
         if (tagIndex < 0) continue;
         const parsedPeriod = parseEsefPeriod(dimensions.period);
         if (!parsedPeriod) continue;
-        const currency = readCurrency(dimensions.unit);
-        if (!currency) continue;
+        const rawUnit = dimensions.unit;
+        let currency: string | null = null;
+        let unit = "";
+        if (metric === "diluted_eps") {
+          if (!unitHasShares(rawUnit)) continue;
+          currency = unitCurrency(rawUnit);
+          if (!currency) continue;
+          unit = `${currency}/shares`;
+        } else if (
+          metric === "shares_outstanding" ||
+          metric === "weighted_average_shares"
+        ) {
+          if (!unitHasShares(rawUnit)) continue;
+          currency = filingCurrencies[filingIndex];
+          unit = "shares";
+        } else {
+          currency = unitCurrency(rawUnit);
+          if (!currency) continue;
+          unit = currency;
+        }
         if (ESEF_FLOW_METRICS.has(metric)) {
           if (!parsedPeriod.start) continue;
           const days = daysBetween(parsedPeriod.start, parsedPeriod.end);
@@ -182,6 +232,13 @@ export function extractEsefFundamentals(
         const value =
           typeof rawValue === "number" ? rawValue : Number.parseFloat(String(rawValue));
         if (!Number.isFinite(value)) continue;
+        if (
+          (metric === "shares_outstanding" ||
+            metric === "weighted_average_shares") &&
+          value <= 0
+        ) {
+          continue;
+        }
 
         const noteValue = value;
         const key = `${parsedPeriod.start ?? ""}|${parsedPeriod.end}`;
@@ -190,6 +247,7 @@ export function extractEsefFundamentals(
           filingIndex,
           value: noteValue,
           currency,
+          unit,
           start: parsedPeriod.start,
           end: parsedPeriod.end,
           accession: filing.accession,
@@ -225,7 +283,7 @@ export function extractEsefFundamentals(
         period_end: row.end,
         fiscal_year: Number.parseInt(row.end.slice(0, 4), 10),
         value: row.value,
-        unit: row.currency,
+        unit: row.unit,
         currency: row.currency,
         source,
         filed_date: row.filedDate,

@@ -199,6 +199,7 @@ export function extractUkFundamentals(
         basis: number;
         value: number;
         currency: string;
+        unit: string;
         periodStart: string | null;
         periodEnd: string;
         filedDate: string | null;
@@ -207,6 +208,13 @@ export function extractUkFundamentals(
     >();
 
     for (const doc of documents) {
+      let docCurrency = "GBP";
+      for (const fact of doc.parsed.facts) {
+        if (fact.unit && /^[A-Z]{3}$/.test(fact.unit)) {
+          docCurrency = fact.unit;
+          break;
+        }
+      }
       for (const fact of doc.parsed.facts) {
         const tagIndex = tags.indexOf(fact.localName);
         if (tagIndex < 0) continue;
@@ -225,14 +233,40 @@ export function extractUkFundamentals(
           periodEnd = context.instant ?? context.end;
         }
         if (!periodEnd) continue;
-        const currency = fact.unit ?? "GBP";
-        if (!/^[A-Z]{3}$/.test(currency)) continue;
+        const rawUnit = fact.unit ?? "";
+        let currency: string;
+        let unit: string;
+        if (metric === "diluted_eps") {
+          const match = /^([A-Z]{3})\/shares$/i.exec(rawUnit);
+          if (!match) continue;
+          currency = match[1].toUpperCase();
+          unit = `${currency}/shares`;
+        } else if (
+          metric === "shares_outstanding" ||
+          metric === "weighted_average_shares"
+        ) {
+          if (!/^shares$/i.test(rawUnit)) continue;
+          currency = docCurrency;
+          unit = "shares";
+        } else {
+          if (!/^[A-Z]{3}$/.test(rawUnit)) continue;
+          currency = rawUnit;
+          unit = rawUnit;
+        }
+        if (
+          (metric === "shares_outstanding" ||
+            metric === "weighted_average_shares") &&
+          fact.value <= 0
+        ) {
+          continue;
+        }
         const key = `${periodStart ?? ""}|${periodEnd}`;
         const next = {
           tagIndex,
           basis,
           value: fact.value,
           currency,
+          unit,
           periodStart,
           periodEnd,
           filedDate: doc.filedDate,
@@ -275,7 +309,7 @@ export function extractUkFundamentals(
         period_end: row.periodEnd,
         fiscal_year: Number.parseInt(row.periodEnd.slice(0, 4), 10),
         value: row.value,
-        unit: row.currency,
+        unit: row.unit,
         currency: row.currency,
         source: SOURCE,
         filed_date: row.filedDate,
